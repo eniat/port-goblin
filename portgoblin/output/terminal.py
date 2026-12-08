@@ -11,6 +11,7 @@ from rich.console import Console
 from rich.markup import escape
 from rich.panel import Panel
 from rich.progress import BarColumn, Progress, TaskID, TextColumn, TimeElapsedColumn
+from rich.rule import Rule
 from rich.table import Table
 from rich.text import Text
 
@@ -47,7 +48,11 @@ def host_count_label(entries: list[str]) -> str:
 
 
 def banner(console: Console) -> None:
-    console.print(f"[bold]PortGoblin {__version__}[/bold] | {TAGLINE}")
+    tag = Text()
+    tag.append(f"PortGoblin {__version__}", style="bold green3")
+    tag.append(" | ", style="grey50")
+    tag.append(TAGLINE, style="italic grey70")
+    console.print(tag)
     console.print()
 
 
@@ -118,7 +123,7 @@ def art_banner(console: Console) -> None:
 
 def _kv_table() -> Table:
     table = Table(box=None, show_header=False, padding=(0, 2, 0, 0))
-    table.add_column(style="bold", no_wrap=True)
+    table.add_column(style="bold green3", no_wrap=True)
     table.add_column()
     return table
 
@@ -176,7 +181,15 @@ def render_preflight(
         f"{format_duration(est.total_seconds)} worst case ({'; '.join(parts)}). "
         "Service detection not included.",
     )
-    console.print(Panel(table, title="Pre-flight", title_align="left", box=box.ROUNDED))
+    console.print(
+        Panel(
+            table,
+            title="[bold]Pre-flight[/]",
+            title_align="left",
+            box=box.ROUNDED,
+            border_style="green4",
+        )
+    )
     for warning in plan.warnings:
         console.print(f"[yellow]Check scope:[/yellow] {escape(warning)}")
     if plan.warnings:
@@ -209,7 +222,11 @@ def render_import_preflight(console: Console, plan, tools: list[ToolStatus], roo
         table.add_row("Missing tools", ", ".join(f"{t.name} ({t.install})" for t in missing))
     console.print(
         Panel(
-            table, title="Follow-up checks for imported hosts", title_align="left", box=box.ROUNDED
+            table,
+            title="[bold]Follow-up checks for imported hosts[/]",
+            title_align="left",
+            box=box.ROUNDED,
+            border_style="green4",
         )
     )
 
@@ -307,7 +324,7 @@ def _summary(console: Console, report: Report, parts: Sections) -> None:
         table.add_row("Results", counts_text(parts.counts(), include_zero=True, only=tuple(shown)))
     if report.interrupted:
         table.add_row("Status", "[yellow]Interrupted: results so far[/yellow]")
-    console.print(Panel(table, box=box.ROUNDED))
+    console.print(Panel(table, box=box.ROUNDED, border_style="green4"))
     console.print()
 
 
@@ -322,7 +339,12 @@ def _results_by_host(console: Console, report: Report, parts: Sections) -> None:
         return
     statuses = [status for status in ORDER if status is not Status.OK]
     table = Table(
-        title="Results by host", title_justify="left", box=box.SIMPLE_HEAD, title_style="bold"
+        title="Results by host",
+        title_justify="left",
+        box=box.SIMPLE_HEAD,
+        title_style="bold green3",
+        header_style="bold green3",
+        border_style="grey42",
     )
     table.add_column("Host", no_wrap=True)
     for status in statuses:
@@ -344,10 +366,17 @@ def _results_by_host(console: Console, report: Report, parts: Sections) -> None:
 def _hosts_table(console: Console, report: Report) -> None:
     hosts = report.scan.live_hosts()
     if not hosts:
-        console.print("[bold]Hosts[/bold]  No live hosts found")
+        console.print("[bold green3]Hosts[/]  No live hosts found")
         console.print()
         return
-    table = Table(title="Hosts", title_justify="left", box=box.SIMPLE_HEAD, title_style="bold")
+    table = Table(
+        title="Hosts",
+        title_justify="left",
+        box=box.SIMPLE_HEAD,
+        title_style="bold green3",
+        header_style="bold green3",
+        border_style="grey42",
+    )
     table.add_column("Host", no_wrap=True)
     table.add_column("Hostname", overflow="fold")
     table.add_column("TCP open")
@@ -374,7 +403,9 @@ def _host_detail(console: Console, host: Host) -> None:
         title=f"{host.address}{names}",
         title_justify="left",
         box=box.SIMPLE_HEAD,
-        title_style="bold",
+        title_style="bold green3",
+        header_style="bold green3",
+        border_style="grey42",
     )
     table.add_column("Port", no_wrap=True)
     table.add_column("State", no_wrap=True)
@@ -403,19 +434,20 @@ def _host_detail(console: Console, host: Host) -> None:
 
 def _services(console: Console, report: Report) -> None:
     groups = group_services(report.scan, report.hostnames)
-    console.print("[bold]Services[/bold]")
+    _section(console, "Services")
     if not groups:
         console.print("  No open services found")
     for group in groups:
         console.print()
-        console.print(f"[bold]{escape(group.name)}[/bold] ({len(group.entries)})")
+        console.print(f"[bold green3]{escape(group.name)}[/] ({len(group.entries)})")
         for entry in group.entries:
             console.print(entry, markup=False, soft_wrap=True)
     udp_of = open_filtered_udp(report.scan)
     if udp_of:
         console.print()
         console.print(
-            f"[bold]UDP open|filtered[/bold] ({len(udp_of)}, not confirmed, not in the lists above)"
+            f"[bold green3]UDP open|filtered[/] ({len(udp_of)}, not confirmed, "
+            "not in the lists above)"
         )
         console.print(", ".join(udp_of), markup=False)
     console.print()
@@ -480,16 +512,28 @@ def _limited(items: list[str], verbose: bool, limit: int = LINE_LIMIT) -> list[s
     return items[:limit] + [f"(+{len(items) - limit} more, --verbose shows all)"]
 
 
+def _section(console: Console, title: str, extra: Text | str | None = None) -> None:
+    header = Text(title, style="bold green3")
+    if extra is not None:
+        header.append("   ")
+        header.append_text(extra if isinstance(extra, Text) else Text(extra))
+    if console.color_system and not console.no_color:
+        console.print(Rule(header, align="left", style="green4"))
+    else:
+        console.print(header)
+
+
 def _finding_block(console: Console, finding: Finding, verbose: bool) -> None:
     hosts_label = host_count_label(finding.hosts)
     label, style = STATUS_STYLE[finding.status]
     head = Text("  ")
     head.append(f" {label} ", style=style)
     head.append(f"  {finding.finding_id}", style="bold")
-    head.append(f"  {finding.title} ({hosts_label})")
+    head.append(f"  {finding.title}", style="bold")
+    head.append(f" ({hosts_label})")
     console.print(head)
     table = Table(box=None, show_header=False, padding=(0, 2, 0, 4))
-    table.add_column(style="bold", no_wrap=True)
+    table.add_column(style="grey62", no_wrap=True)
     table.add_column(overflow="fold")
     table.add_row("Hosts", escape(", ".join(finding.hosts)))
     if finding.observed:
@@ -499,20 +543,19 @@ def _finding_block(console: Console, finding: Finding, verbose: bool) -> None:
     if finding.remediation:
         table.add_row("Fix", escape(finding.remediation))
     if finding.reproduce:
-        table.add_row("Reproduce", escape("\n".join(_limited(finding.reproduce, verbose, 2))))
+        commands = "\n".join(_limited(finding.reproduce, verbose, 2))
+        table.add_row("Reproduce", Text(commands, style="cyan"))
     if finding.manual_steps:
         table.add_row("Manual", escape("\n".join(finding.manual_steps)))
     if finding.references and verbose:
-        table.add_row("References", escape("\n".join(finding.references)))
+        table.add_row("References", Text("\n".join(finding.references), style="grey62"))
     console.print(table)
     console.print()
 
 
 def _quick_wins(console: Console, parts: Sections, verbose: bool) -> None:
-    head = Text("Quick wins   ", style="bold")
     counts = counts_text(parts.counts(), only=(*SEVERITIES, Status.MANUAL_CHECK))
-    head.append_text(counts if counts.plain else Text("nothing to report", style="green"))
-    console.print(head)
+    _section(console, "Quick wins", counts if counts.plain else Text("nothing to report", "green"))
     console.print()
     for finding in parts.quick_wins:
         _finding_block(console, finding, verbose)
@@ -521,7 +564,7 @@ def _quick_wins(console: Console, parts: Sections, verbose: bool) -> None:
 def _observations(console: Console, parts: Sections, verbose: bool) -> None:
     if not parts.observations:
         return
-    console.print(f"[bold]Observations[/bold]   {len(parts.observations)}")
+    _section(console, "Observations", str(len(parts.observations)))
     console.print()
     for finding in parts.observations:
         _finding_block(console, finding, verbose)
@@ -530,7 +573,7 @@ def _observations(console: Console, parts: Sections, verbose: bool) -> None:
 def _passed(console: Console, parts: Sections) -> None:
     if not parts.passed:
         return
-    console.print("[bold]Passed checks[/bold]")
+    _section(console, "Passed checks")
     table = _kv_table()
     for finding in parts.passed:
         table.add_row(
@@ -545,7 +588,7 @@ def _not_assessed(console: Console, report: Report, parts: Sections, verbose: bo
     errors = report.scan.parse_errors
     if not parts.not_assessed and not errors:
         return
-    console.print("[bold]Not assessed[/bold]")
+    _section(console, "Not assessed")
     table = _kv_table()
     table.columns[1].overflow = "fold"
     for finding in parts.not_assessed:
@@ -577,7 +620,7 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
     if not report.intel_run:
         return
     rows = report.version_rows
-    console.print(f"[bold]Vulnerable versions[/bold]   {plural(len(rows), 'service')}")
+    _section(console, "Vulnerable versions", plural(len(rows), "service"))
     if not rows:
         console.print("  No CVE matches or end-of-life releases for the versions nmap reported.")
         console.print()
@@ -587,7 +630,9 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
     edb, msf, eol = ("Exploit-DB", "Metasploit", "End of life") if wide else ("EDB", "MSF", "EOL")
     if not wide:
         console.print("  EDB = Exploit-DB, MSF = Metasploit, EOL = end of life.")
-    table = Table(box=box.SIMPLE_HEAD, padding=(0, 1))
+    table = Table(
+        box=box.SIMPLE_HEAD, padding=(0, 1), header_style="bold green3", border_style="grey42"
+    )
     table.add_column("Host:Port", no_wrap=True)
     table.add_column("Service", overflow="fold", min_width=14)
     table.add_column("Level", no_wrap=True)
@@ -641,7 +686,9 @@ def _check_log(console: Console, report: Report) -> None:
         title="Check log (what was sent)",
         title_justify="left",
         box=box.SIMPLE_HEAD,
-        title_style="bold",
+        title_style="bold green3",
+        header_style="bold green3",
+        border_style="grey42",
     )
     for column in ("Target", "Check", "Sent", "Result"):
         table.add_column(column, overflow="fold")
@@ -694,7 +741,7 @@ def render_runs(
     if not runs:
         console.print("No interrupted runs.")
         return
-    table = Table(box=box.SIMPLE_HEAD)
+    table = Table(box=box.SIMPLE_HEAD, header_style="bold green3", border_style="grey42")
     for column in ("Run ID", "Created (UTC)", "Status", "Mode"):
         table.add_column(column, no_wrap=True)
     for column in ("Targets", "Chunks done", "Note"):
@@ -731,7 +778,14 @@ def render_doctor(
     extra: list[tuple[str, str]] | None = None,
 ) -> None:
     art_banner(console)
-    table = Table(title="Tools", title_justify="left", box=box.SIMPLE_HEAD, title_style="bold")
+    table = Table(
+        title="Tools",
+        title_justify="left",
+        box=box.SIMPLE_HEAD,
+        title_style="bold green3",
+        header_style="bold green3",
+        border_style="grey42",
+    )
     for column in ("Tool", "Status", "Version", "Path or install"):
         table.add_column(column)
     for tool in tools:
@@ -755,7 +809,9 @@ def render_doctor(
             title="Allowlisted NSE scripts",
             title_justify="left",
             box=box.SIMPLE_HEAD,
-            title_style="bold",
+            title_style="bold green3",
+            header_style="bold green3",
+            border_style="grey42",
         )
         for column in ("Script", "Categories", "Status"):
             scripts.add_column(column)
