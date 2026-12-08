@@ -10,6 +10,7 @@ class SnmpPublic(ScriptCheck):
     """Runs only on confirmed open 161/udp, so community public is tried once."""
 
     check_id = "snmp-public"
+    prefix = "SNMP"
     name = "SNMP community public"
     protocol = "udp"
     scripts = ("snmp-sysdescr", "snmp-info")
@@ -30,10 +31,10 @@ class SnmpPublic(ScriptCheck):
                 first = descr.strip().splitlines()[0].strip()
                 out.append(
                     finding(
-                        "SNMP-001",
+                        "SNMP",
                         self.check_id,
                         "SNMP community public readable",
-                        Status.ISSUE,
+                        Status.MEDIUM,
                         [target],
                         "The default community string gives read access to device details, "
                         "and often to interfaces, routes, processes and user names.",
@@ -47,7 +48,7 @@ class SnmpPublic(ScriptCheck):
             elif "snmp-sysdescr" in results.ran:
                 out.append(
                     finding(
-                        "SNMP-001",
+                        "SNMP",
                         self.check_id,
                         "SNMP community public readable",
                         Status.OK,

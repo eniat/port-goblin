@@ -10,6 +10,7 @@ FIX = "Turn the service off, or replace it with SSH (or SFTP for file transfer).
 
 class TelnetExposed(ScriptCheck):
     check_id = "telnet"
+    prefix = "CLEAR"
     name = "Telnet"
 
     def matches(self, port: Port) -> bool:
@@ -18,10 +19,10 @@ class TelnetExposed(ScriptCheck):
     def evaluate(self, host: Host, ports: list[Port], results: ScriptResults) -> list[Finding]:
         return [
             finding(
-                "CLEAR-001",
+                "CLEAR",
                 self.check_id,
                 "Telnet exposed",
-                Status.ISSUE,
+                Status.MEDIUM,
                 [hp(host, p) for p in ports],
                 "Telnet sends credentials and sessions in clear text.",
                 observed="; ".join(
@@ -40,6 +41,7 @@ R_SERVICES = {"login": (513, "rlogin"), "shell": (514, "rsh"), "exec": (512, "re
 
 class RServicesExposed(ScriptCheck):
     check_id = "r-services"
+    prefix = "CLEAR"
     name = "rlogin, rsh and rexec"
 
     def matches(self, port: Port) -> bool:
@@ -56,10 +58,10 @@ class RServicesExposed(ScriptCheck):
             labels.append(f"{hp(host, port)}: {known[1] if known else 'port ' + str(port.portid)}")
         return [
             finding(
-                "CLEAR-003",
+                "CLEAR",
                 self.check_id,
                 "rlogin, rsh or rexec exposed",
-                Status.ISSUE,
+                Status.HIGH,
                 [hp(host, p) for p in ports],
                 "These services send credentials in clear text, and rlogin and rsh may trust "
                 "hosts by address alone (.rhosts).",
@@ -74,6 +76,7 @@ class RServicesExposed(ScriptCheck):
 
 class TftpExposed(ScriptCheck):
     check_id = "tftp"
+    prefix = "CLEAR"
     name = "TFTP"
     protocol = "udp"
     states = ("open", "open|filtered")
@@ -89,10 +92,10 @@ class TftpExposed(ScriptCheck):
         if confirmed:
             out.append(
                 finding(
-                    "CLEAR-002",
+                    "CLEAR",
                     self.check_id,
                     "TFTP exposed",
-                    Status.ISSUE,
+                    Status.MEDIUM,
                     [f"{hp(host, p)}/udp" for p in confirmed],
                     "TFTP has no authentication, so any file it serves (often device configs or "
                     "boot images) can be fetched by anyone.",
@@ -103,7 +106,7 @@ class TftpExposed(ScriptCheck):
         if maybe:
             out.append(
                 finding(
-                    "CLEAR-002",
+                    "CLEAR",
                     self.check_id,
                     "TFTP possibly exposed",
                     Status.MANUAL_CHECK,

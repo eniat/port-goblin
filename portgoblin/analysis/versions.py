@@ -9,7 +9,15 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
-from portgoblin.core.models import Finding, Port, ScanResult, Status, VersionCve, VersionRow
+from portgoblin.core.models import (
+    Finding,
+    Port,
+    ScanResult,
+    Status,
+    VersionCve,
+    VersionRow,
+    cvss_level,
+)
 from portgoblin.intelligence import exploitdb, metasploit
 from portgoblin.intelligence.cache import FetchError
 from portgoblin.intelligence.eol import EolIndex
@@ -74,9 +82,26 @@ class IntelResult:
     findings: list[Finding] = field(default_factory=list)  # KEV, Metasploit, EOL, Not assessed
 
 
+def version_level(cves: list[VersionCve]) -> tuple[Status, str]:
+    """Level from the worst CVSS score among these CVEs, and the Rating line saying so.
+
+    MANUAL CHECK when none has a score: the match is version-based, so nothing is confirmed."""
+    scored = [c for c in cves if c.cvss is not None]
+    if not scored:
+        return Status.MANUAL_CHECK, (
+            "Rating: NVD has no CVSS score for these CVEs, raised here as MANUAL CHECK."
+        )
+    top = max(scored, key=lambda c: c.cvss)
+    level = cvss_level(top.cvss)
+    kev = ", CISA KEV" if top.kev else ""
+    return level, (
+        f"Rating: NVD CVSS {top.cvss_label} for {top.cve_id}{kev}, raised here as {level.name}."
+    )
+
+
 def _na(title: str, reason: str, hosts: list[str] | None = None) -> Finding:
     return Finding(
-        finding_id=f"NA-intel-{title.lower().replace(' ', '-')}",
+        prefix="VER",
         check="intelligence",
         title=title,
         status=Status.NOT_ASSESSED,
@@ -252,7 +277,7 @@ class VersionIntel:
         groups: dict[str, list[VersionRow]] = {}
         for row in highlighted:
             groups.setdefault(row.service, []).append(row)
-        for index, (service, group) in enumerate(sorted(groups.items()), start=1):
+        for service, group in sorted(groups.items()):
             first = group[0]
             key_cves = [c for c in first.cves if c.kev or c.metasploit]
             lines = [f"{r.target}: {service}" for r in group]
@@ -278,16 +303,19 @@ class VersionIntel:
             host, _, port = first.target.partition(":")
             port_number = port.split("/")[0]
             udp = "-sU " if port.endswith("/udp") else ""
+            level, rating = version_level(key_cves)
             findings.append(
                 Finding(
-                    finding_id=f"VER-{index:03d}",
+                    prefix="VER",
                     check="version-intelligence",
                     title=f"{service}: {' and '.join(tags)}",
-                    status=Status.MANUAL_CHECK,
+                    status=level,
                     hosts=[r.target for r in group],
                     observed="\n".join(lines),
                     why_it_matters="The reported version matches a CVE that CISA lists as "
-                    "exploited in the wild or that has a Metasploit module.",
+                    "exploited in the wild or that has a Metasploit module. The match is by "
+                    "version only and unconfirmed: confirm the version and patch level before "
+                    f"reporting it.\n{rating}",
                     remediation="Upgrade to a fixed version, after confirming the installed "
                     "version and patch level.",
                     reproduce=[
@@ -308,19 +336,20 @@ class VersionIntel:
         for row in rows:
             if row.eol:
                 eol_groups.setdefault(row.eol, []).append(row)
-        for index, (eol, group) in enumerate(sorted(eol_groups.items()), start=1):
+        for eol, group in sorted(eol_groups.items()):
             host, _, port = group[0].target.partition(":")
             findings.append(
                 Finding(
-                    finding_id=f"EOL-{index:03d}",
+                    prefix="EOL",
                     check="end-of-life",
                     title=f"End-of-life software: {eol.split(' (')[0]}",
-                    status=Status.MANUAL_CHECK,
+                    status=Status.MEDIUM,
                     hosts=[r.target for r in group],
                     observed="\n".join(f"{r.target}: {r.service}" for r in group)
                     + f"\n  ({LABEL})",
                     why_it_matters="Upstream no longer ships security fixes for this release, "
-                    "unless a vendor or distro provides extended support.",
+                    "unless a vendor or distro provides extended support. The release is "
+                    "worked out from the version nmap reported, so confirm it on the host.",
                     remediation="Upgrade to a supported release, or confirm the vendor or distro "
                     "still supports this build.",
                     reproduce=[f"nmap -Pn -sV -p {port.split('/')[0]} {host}"],

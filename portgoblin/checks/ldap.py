@@ -27,6 +27,7 @@ def _ldapsearch(host: Host, port: Port, contexts: list[str]) -> str:
 
 class LdapAnonymous(ScriptCheck):
     check_id = "ldap-anonymous"
+    prefix = "LDAP"
     name = "LDAP anonymous search"
     scripts = ("ldap-rootdse", "ldap-search")
     script_args = ARGS
@@ -47,10 +48,10 @@ class LdapAnonymous(ScriptCheck):
             if dns:
                 out.append(
                     finding(
-                        "LDAP-001",
+                        "LDAP",
                         self.check_id,
                         "LDAP anonymous search allowed",
-                        Status.ISSUE,
+                        Status.MEDIUM,
                         [target],
                         "Anonymous users can search the directory, which often exposes users, "
                         "groups and computers.",
@@ -64,7 +65,7 @@ class LdapAnonymous(ScriptCheck):
             elif {"ldap-search"} <= results.ran:
                 out.append(
                     finding(
-                        "LDAP-001",
+                        "LDAP",
                         self.check_id,
                         "LDAP anonymous search allowed",
                         Status.OK,
@@ -76,7 +77,7 @@ class LdapAnonymous(ScriptCheck):
             if contexts:
                 out.append(
                     finding(
-                        "LDAP-002",
+                        "LDAP",
                         self.check_id,
                         "LDAP naming contexts readable",
                         Status.OBSERVATION,

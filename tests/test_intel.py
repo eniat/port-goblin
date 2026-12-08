@@ -358,14 +358,27 @@ def test_version_intelligence_end_to_end(tmp_path):
     assert ssh.kev_count == 1 and ssh.cves[0].cve_id == "CVE-2026-123158"  # KEV sorted first
     assert any("Ubuntu" in n for n in ssh.notes)
 
-    by_id = {f.finding_id: f for f in result.findings}
-    highlighted = [f for f in result.findings if f.finding_id.startswith("VER-")]
-    assert {f.status for f in highlighted} == {Status.MANUAL_CHECK}
-    titles = " ".join(f.title for f in highlighted)
-    assert "KEV-listed CVE" in titles and "Metasploit module" in titles
+    by_title = {f.title: f for f in result.findings}
+    highlighted = [
+        f for f in result.findings if f.prefix == "VER" and f.status is not Status.NOT_ASSESSED
+    ]
+    levels = {f.title: f.status for f in highlighted}
+    # CVSS bands of the worst KEV or Metasploit CVE: vsftpd CVE-2011-2523 is 9.8, the
+    # OpenSSH KEV entry CVE-2026-123158 is 8.1.
+    assert levels == {
+        "vsftpd 2.3.4: Metasploit module": Status.CRITICAL,
+        "OpenSSH 8.9p1: KEV-listed CVE and Metasploit module": Status.HIGH,
+    }
+    vsftpd_finding = by_title["vsftpd 2.3.4: Metasploit module"]
+    assert vsftpd_finding.why_it_matters.endswith(
+        "Rating: NVD CVSS 9.8 (v3.1) for CVE-2011-2523, raised here as CRITICAL."
+    )
+    assert by_title["OpenSSH 8.9p1: KEV-listed CVE and Metasploit module"].why_it_matters.endswith(
+        "for CVE-2026-123158, CISA KEV, raised here as HIGH."
+    )
     assert all(LABEL in f.observed for f in highlighted)
     assert all(f.reproduce and f.manual_steps for f in highlighted)
-    no_version = by_id["NA-intel-cve-check"]
+    no_version = by_title["CVE check"]
     assert no_version.observed == "Not assessed: CVE check not possible: no version detected"
     assert no_version.hosts == ["10.0.0.12:443"]
 
@@ -424,4 +437,17 @@ def test_eol_uses_vendor_nvd_mapped_to(tmp_path):
     result = asyncio.run(VersionIntel(src).run(ScanResult(hosts={host.address: host})))
     (row,) = result.rows
     assert row.eol.startswith("Redis 7.0 ended 2024-07-29")
-    assert any(f.finding_id == "EOL-001" for f in result.findings)
+    eol = next(f for f in result.findings if f.prefix == "EOL")
+    assert (
+        eol.status is Status.MEDIUM
+        and eol.title == "End-of-life software: Redis 7.0 ended 2024-07-29"
+    )
+
+
+def test_version_level_without_a_score_is_a_manual_check():
+    from portgoblin.analysis.versions import version_level
+    from portgoblin.core.models import VersionCve
+
+    level, rating = version_level([VersionCve(cve_id="CVE-2026-0001", kev=True)])
+    assert level is Status.MANUAL_CHECK
+    assert rating == "Rating: NVD has no CVSS score for these CVEs, raised here as MANUAL CHECK."

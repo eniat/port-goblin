@@ -8,15 +8,40 @@ from pydantic import BaseModel, Field
 
 
 class Status(str, Enum):
-    ISSUE = "issue"
+    CRITICAL = "critical"
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
+    INFO = "info"
     OBSERVATION = "observation"
     MANUAL_CHECK = "manual_check"
     OK = "ok"
     NOT_ASSESSED = "not_assessed"
 
 
+# Reportable severities, worst first. OBSERVATION is context, not a finding to report.
+SEVERITIES = (Status.CRITICAL, Status.HIGH, Status.MEDIUM, Status.LOW, Status.INFO)
+# Display and numbering order.
+ORDER = [*SEVERITIES, Status.MANUAL_CHECK, Status.OBSERVATION, Status.NOT_ASSESSED, Status.OK]
+
+
+def worst(statuses: list[Status]) -> Status:
+    return min(statuses, key=ORDER.index)
+
+
+def cvss_level(score: float) -> Status:
+    """CVSS bands: 9 and over CRITICAL, 7 HIGH, 4 MEDIUM, anything lower LOW."""
+    if score >= 9:
+        return Status.CRITICAL
+    if score >= 7:
+        return Status.HIGH
+    if score >= 4:
+        return Status.MEDIUM
+    return Status.LOW
+
+
 class Finding(BaseModel):
-    finding_id: str
+    prefix: str  # for example SMB; IDs are numbered per prefix when the report is built
     check: str
     title: str
     status: Status
@@ -27,18 +52,19 @@ class Finding(BaseModel):
     reproduce: list[str] = Field(default_factory=list)
     manual_steps: list[str] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
+    finding_id: str = ""
 
 
 def group_findings(findings: list[Finding]) -> list[Finding]:
-    """Merge findings with the same ID and status into one result listing every host.
+    """Merge findings with the same prefix, title and level into one result listing every host.
 
     Order of first appearance is kept. Hosts, reproduce commands, manual steps and
     references are combined without duplicates, and so are the lines of `observed`
     (checks write one line per host there, so per-host detail survives grouping).
     """
-    grouped: dict[tuple[str, Status], Finding] = {}
+    grouped: dict[tuple[str, str, Status], Finding] = {}
     for finding in findings:
-        key = (finding.finding_id, finding.status)
+        key = (finding.prefix, finding.title, finding.status)
         existing = grouped.get(key)
         if existing is None:
             grouped[key] = finding.model_copy(deep=True)
@@ -55,6 +81,23 @@ def group_findings(findings: list[Finding]) -> list[Finding]:
                     lines.append(line)
             existing.observed = "\n".join(lines)
     return list(grouped.values())
+
+
+def assign_ids(findings: list[Finding]) -> list[Finding]:
+    """Number findings per prefix in ORDER, so the lowest IDs per prefix are the worst.
+
+    Within one level the order of first appearance is kept. Returns the findings sorted the
+    same way, prefix by prefix."""
+    by_prefix: dict[str, list[Finding]] = {}
+    for finding in findings:
+        by_prefix.setdefault(finding.prefix, []).append(finding)
+    ordered: list[Finding] = []
+    for prefix in sorted(by_prefix):
+        group = sorted(by_prefix[prefix], key=lambda f: ORDER.index(f.status))
+        for number, finding in enumerate(group, start=1):
+            finding.finding_id = f"{prefix}-{number:03d}"
+        ordered += group
+    return ordered
 
 
 class CheckRecord(BaseModel):
@@ -263,6 +306,14 @@ class VersionRow(BaseModel):
     @property
     def metasploit_count(self) -> int:
         return len({m for c in self.cves for m in c.metasploit})
+
+    @property
+    def level(self) -> Status | None:
+        """Worst CVSS band of the row's CVEs; MANUAL CHECK when none has a score."""
+        scores = [c.cvss for c in self.cves if c.cvss is not None]
+        if scores:
+            return cvss_level(max(scores))
+        return Status.MANUAL_CHECK if self.cves else None
 
 
 class Report(BaseModel):

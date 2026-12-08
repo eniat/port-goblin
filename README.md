@@ -218,27 +218,62 @@ Commands open with the goblin knocking on a door while someone peeks round it, w
 
 The report, in order:
 
-1. **Summary:** mode, targets, live hosts, TCP open, UDP open, UDP open|filtered, duration.
-2. **Quick wins:** issues, then manual checks. Each shows hosts, what was observed, why it matters, the fix and commands to reproduce it.
+1. **Summary:** mode, targets, live hosts, TCP open, UDP open, UDP open|filtered, duration, and a count of results per level.
+2. **Quick wins:** every finding from CRITICAL to INFO, then manual checks, worst first. Each shows hosts, what was observed, why it matters, the fix and commands to reproduce it.
 3. **Observations.**
 4. **Vulnerable versions.**
-5. **Hosts table:** `--verbose` adds every port with service, version and CPE.
-6. **Services:** grouped by type as copy-ready lists.
+5. **Results by host:** one column per status except OK, counting the findings on each host (as ProbeGoblin's "All targets" table).
+6. **Hosts table:** `--verbose` adds every port with service, version and CPE.
+7. **Services:** grouped by type as copy-ready lists.
     - Web services print as full URLs (`http://` or `https://` from nmap's TLS detection), ready for a ProbeGoblin targets file. They use the hostname if the target was given as one.
     - Everything else prints as `IP:port`.
-7. **Passed checks.**
-8. **Not assessed:** each line with the reason.
-9. **Check log:** `--verbose` only. Every command and request a check sent, and what came back.
+8. **Passed checks.**
+9. **Not assessed:** each line with the reason.
+10. **Check log:** `--verbose` only. Every command and request a check sent, and what came back.
 
-### Statuses
+## Results
 
-- **Issue:** the configuration is clearly wrong for the check.
-- **Observation:** worth knowing, not a problem by itself.
-- **Manual check:** a possible issue PortGoblin deliberately did not confirm. Always has manual steps.
-- **OK:** the check passed.
-- **Not assessed:** could not run, with the reason.
+- Each finding is raised at a severity, worst first (same scheme as ProbeGoblin):
+    - `CRITICAL`: direct access with no credentials, for example an unauthenticated Docker API or Redis, VNC with no password, an open X11 server, IPMI cipher zero.
+    - `HIGH`: serious exposure, for example unauthenticated MongoDB or Elasticsearch, rlogin or rsh, SSLv2 or SSLv3, anonymous or export TLS suites, a null or guest SMB session that can read a share.
+    - `MEDIUM`: a real weakness that needs a condition to exploit, for example SMB signing not required, SMBv1, RDP without NLA, anonymous FTP or LDAP search, SNMP `public`, Telnet, an expired or weak certificate, end-of-life software.
+    - `LOW`: hardening that matters, for example TLS 1.0 or 1.1, CBC or SHA-1 SSH algorithms, a self-signed certificate, a null or guest session that is accepted but lists nothing.
+    - `INFO`: worth reporting but harmless alone, for example RDP's NTLM host and domain names, rsync module names.
+- Other statuses:
+    - `MANUAL CHECK`: a possible issue PortGoblin deliberately did not confirm, for example TFTP on an `open|filtered` port, or a KEV CVE with no CVSS score. Always has manual steps.
+    - `OBSERVATION`: worth knowing, not a problem by itself, for example LDAP naming contexts.
+    - `OK`: the check passed.
+    - `NOT ASSESSED`: could not run, with the reason.
+- Finding IDs are numbered per prefix in that order in each report, so the lowest IDs per prefix are the worst. `SMB-001` is the worst SMB finding in this run, not a fixed check.
+- Every finding rated LOW or worse, and every manual check, has a reproduce command that is safe to run as is.
+- Some levels depend on what was seen, and "Why it matters" then says why:
+    - anonymous FTP is HIGH when nmap marks part of it writeable (from the listing, nothing is written)
+    - NFS is HIGH when an export allows any host
+    - an SMB null or guest share listing is HIGH when netexec reports READ or WRITE on a share other than `IPC$`
+- Where a tool gives its own rating, "Why it matters" ends with it, for example "Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH." or "Rating: NVD CVSS 9.8 (v3.1) for CVE-2011-2523, raised here as CRITICAL."
+- CVE levels follow CVSS: 9 and over CRITICAL, 7 HIGH, 4 MEDIUM, anything lower LOW. With no score the result is a manual check.
+- The same finding at the same level on several hosts is one result listing every host, with one observed line per host. The same title at different levels stays as separate results.
 
-No severity ratings. The same finding on several hosts is one result listing every host, with one observed line per host. Every issue and manual check has at least one reproduce command.
+### Grouping
+
+Where several problems of one kind hit the same host and port, they become one finding at the worst level, with one numbered line per problem and its level. A single problem keeps its own title.
+
+| Kind | Group title | Single-problem titles |
+|---|---|---|
+| SMB signing | SMB signing weaknesses | SMB signing not required, SMB signing disabled, SMBv1 signing not required, SMBv1 signing disabled |
+| SSH algorithms | Weak SSH algorithms offered | SSH none cipher offered, SSH none MAC offered, SSH RC4 ciphers offered, SSH 1024-bit group key exchange offered, SSH 64-bit block ciphers offered, SSH CBC mode ciphers offered, SSH SHA-1 key exchange offered, SSH MD5 MACs offered, SSH 96-bit MACs offered, SSH DSA host key offered, SSH RSA SHA-1 host key signature offered |
+| TLS protocols | Legacy SSL or TLS protocols offered | SSLv2 offered, SSLv3 offered, TLS 1.0 offered, TLS 1.1 offered |
+| TLS ciphers | Weak TLS cipher suites offered | Anonymous key exchange cipher suites offered, Export cipher suites offered, RC4 cipher suites offered, 64-bit block cipher suites offered, CBC cipher suites in SSLv3, Cipher suites with MD5 integrity offered, Key exchange weaker than the certificate offered, No forward secrecy, Cipher suites graded C/D/E/F by nmap offered |
+| TLS certificate key and signature | Weak TLS certificate key or signature | TLS certificate key under 2048 bits, TLS certificate signed with MD5, TLS certificate signed with SHA-1 |
+
+For example:
+
+```text
+   LOW   SSH-001  Weak SSH algorithms offered (1 host)
+    Observed   10.0.0.5:22: 1. LOW SSH 64-bit block ciphers offered: 3des-cbc
+               10.0.0.5:22: 2. LOW SSH CBC mode ciphers offered: aes128-cbc
+               10.0.0.5:22: 3. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1
+```
 
 ## Follow-up checks
 
@@ -250,29 +285,31 @@ They run after the scan, one host at a time, at `-T3`. They are read-only:
 
 All NSE scripts a host needs are batched into one nmap call per protocol, with only allowlisted scripts. HTTP requests from checks ignore proxy settings and never follow redirects, so they cannot leave the target list. A check whose tool is missing reports `Not assessed` with the install command.
 
+Findings are listed as prefix, title and level. IDs are numbered per report (see Results).
+
 | Service | How | Findings | Limitations |
 |---|---|---|---|
-| FTP (21, 990, ftp, ftps) | `ftp-anon` (usually reused from service detection) | FTP-001 anonymous login, with top-level names only. Names nmap marks writeable (from the listing's permissions, nothing is written) are listed. | No output is read as "anonymous refused". |
-| SSH | `ssh2-enum-algos` | SSH-001 weak algorithms: SHA-1 key exchange and group1 (RFC 9142), `ssh-dss`, `ssh-rsa`, CBC, 3DES, RC4, 64-bit block ciphers, MD5 and 96-bit MACs. | `hmac-sha1` and `umac-64` are in OpenSSH's defaults and are not flagged. Terrapin (CVE-2023-48795) is left to version intelligence. |
-| SMB (445, 139) | `smb2-security-mode`, `smb-security-mode` | SMB-001 signing not required (SMBv2+ or SMBv1) | `smb-security-mode` logs in as guest, which is part of the script. |
-| SMB | `smb-protocols` | SMB-002 SMBv1 enabled | |
-| SMB (445) | `netexec smb <host> -u '' -p '' --shares`, then `-u guest -p ''` | SMB-003 null session, SMB-004 guest session: share names and access. Observation if a session is accepted but listing is refused. | netexec is only used if its `--help` lists `--file-write-check`. Those builds check write access from ACLs and create nothing. Older builds created a directory on each share, so PortGoblin uses `smbclient -N -L //host -g` (and `-U 'guest%'`) instead, which gives names only. |
-| RDP (3389) | `rdp-enum-encryption` | RDP-001 without NLA: Native RDP, SSL or RDSTLS accepted | Tested against nmap's own example output only, not a live RDP server. |
-| RDP | `rdp-ntlm-info` | RDP-002 host, domain and Windows build disclosed (observation) | |
-| SNMP (161/udp, open only) | `snmp-sysdescr`, `snmp-info` with `snmpcommunity=public` | SNMP-001 community `public` readable, with the sysDescr | Only confirmed open 161 is tried, because nmap's `-sV` already sent a `public` probe. Needs root. |
-| NFS (111) | `nfs-showmount` | NFS-001 exports and allowed clients | Mounting is never attempted. Tested against nmap's example output only. |
-| LDAP (389, 636, 3268, 3269) | `ldap-rootdse`, `ldap-search` with `ldap.maxobjects=1,ldap.attrib=distinguishedName` | LDAP-001 anonymous search (one object, DN only), LDAP-002 naming contexts (observation) | A readable root DSE is normal and is only an observation. |
-| Redis (6379) | `redis-info` | REDIS-001 unauthenticated | nmap prints nothing when authentication is required, so no output on a detected Redis is read as OK. |
-| MongoDB (27017) | `mongodb-databases` | MONGO-001 unauthenticated: database names only, sizes are dropped | Tested against nmap's example output only. |
-| Elasticsearch (9200, 9201, or product Elasticsearch) | One `GET /` and one `GET /_cat/indices?h=index` | ES-001 unauthenticated, with index names only | Tested against documented responses, not a live server. |
-| Docker API (2375, 2376) | One `GET /version` | DOCKER-001 unauthenticated | A refused TLS handshake on 2376 is read as "client certificate required". Tested against documented responses. |
-| rsync (873) | `rsync-list-modules` | RSYNC-001 module names (observation), RSYNC-002 manual check | nmap 7.94's rsync library rejects the greeting from rsync 3.2 and later (it adds checksum names), so the script prints nothing. PortGoblin then gives the manual `rsync rsync://host/` command. |
-| VNC (5900-5910) | `vnc-info` | VNC-001 security type None | |
-| X11 (6000-6009) | nmap's `-sV` result, or `x11-access` | X11-001 open X server | `x11-access` skips itself once `-sV` has identified the X server, because `-sV` already ran the same test (extra info "open" or "access denied"). |
-| IPMI (623/udp, open or open\|filtered) | `ipmi-version`, `ipmi-cipher-zero` | IPMI-001 cipher zero, IPMI-002 BMC exposed (observation) | Needs root. Tested against nmap's example output only. |
-| Telnet, rlogin, rsh, rexec | Presence only | CLEAR-001 Telnet, CLEAR-003 rlogin, rsh or rexec | No login attempts. |
-| TFTP (69/udp) | Presence only | CLEAR-002 issue if open, manual check if open\|filtered | No files are requested. |
-| TLS (tunnel ssl, or nmap's likely-TLS services) | `ssl-cert`, `ssl-enum-ciphers` | TLS-001 SSLv3, TLS 1.0 or 1.1. TLS-002 nmap strength C or worse, or nmap warnings. TLS-003 expired. TLS-004 self-signed (observation). TLS-005 RSA or DSA key under 2048 bits, or MD5 or SHA-1 signature. | nmap 7.94 grades TLS 1.0 CBC suites "A", so protocols are checked separately from grades. Self-signed needs the issuer, which `ssl-cert` only prints with `-v`, so normal scans miss it. |
+| FTP (21, 990, ftp, ftps) | `ftp-anon` (usually reused from service detection) | FTP: Anonymous FTP login allowed, MEDIUM, or HIGH when nmap marks anything writeable (from the listing's permissions, nothing is written). Top-level names only. | No output is read as "anonymous refused". |
+| SSH | `ssh2-enum-algos` | SSH: Weak SSH algorithms offered, grouped (see Grouping): `none` cipher or MAC HIGH; RC4 and the 1024-bit group1 key exchange MEDIUM; 64-bit block ciphers, CBC, SHA-1 key exchange, MD5 and 96-bit MACs, `ssh-dss` and `ssh-rsa` LOW. | `hmac-sha1` and `umac-64` are in OpenSSH's defaults and are not flagged. Terrapin (CVE-2023-48795) is left to version intelligence. |
+| SMB (445, 139) | `smb2-security-mode`, `smb-security-mode` | SMB: SMB signing weaknesses, grouped (signing not required or disabled, SMBv2+ or SMBv1), each MEDIUM. | `smb-security-mode` logs in as guest, which is part of the script. |
+| SMB | `smb-protocols` | SMB: SMBv1 enabled, MEDIUM. | |
+| SMB (445) | `netexec smb <host> -u '' -p '' --shares`, then `-u guest -p ''` | SMB: SMB null session share listing and SMB guest session share listing, MEDIUM, or HIGH when READ or WRITE is shown on a share other than `IPC$`. SMB null session accepted and SMB guest session accepted (listing refused), LOW. | netexec is only used if its `--help` lists `--file-write-check`. Those builds check write access from ACLs and create nothing. Older builds created a directory on each share, so PortGoblin uses `smbclient -N -L //host -g` (and `-U 'guest%'`) instead, which gives names only, so it never raises to HIGH. |
+| RDP (3389) | `rdp-enum-encryption` | RDP: RDP without NLA, MEDIUM (Native RDP, SSL or RDSTLS accepted). | Tested against nmap's own example output only, not a live RDP server. |
+| RDP | `rdp-ntlm-info` | RDP: RDP discloses host and domain names, INFO. | |
+| SNMP (161/udp, open only) | `snmp-sysdescr`, `snmp-info` with `snmpcommunity=public` | SNMP: SNMP community public readable, MEDIUM, with the sysDescr. | Only confirmed open 161 is tried, because nmap's `-sV` already sent a `public` probe. Needs root. |
+| NFS (111) | `nfs-showmount` | NFS: NFS exports visible, MEDIUM, or HIGH when an export allows any host (`*`, `(everyone)`, `0.0.0.0/0`). | Mounting is never attempted. Tested against nmap's example output only. |
+| LDAP (389, 636, 3268, 3269) | `ldap-rootdse`, `ldap-search` with `ldap.maxobjects=1,ldap.attrib=distinguishedName` | LDAP: LDAP anonymous search allowed, MEDIUM (one object, DN only). LDAP naming contexts readable, OBSERVATION. | A readable root DSE is normal, so it stays an observation. |
+| Redis (6379) | `redis-info` | REDIS: Unauthenticated Redis, CRITICAL. | nmap prints nothing when authentication is required, so no output on a detected Redis is read as OK. |
+| MongoDB (27017) | `mongodb-databases` | MONGO: Unauthenticated MongoDB, HIGH. Database names only, sizes are dropped. | Tested against nmap's example output only. |
+| Elasticsearch (9200, 9201, or product Elasticsearch) | One `GET /` and one `GET /_cat/indices?h=index` | ES: Unauthenticated Elasticsearch, HIGH, with index names only. | Tested against documented responses, not a live server. |
+| Docker API (2375, 2376) | One `GET /version` | DOCKER: Unauthenticated Docker API, CRITICAL. | A refused TLS handshake on 2376 is read as "client certificate required". Tested against documented responses. |
+| rsync (873) | `rsync-list-modules` | RSYNC: rsync modules listed, INFO. rsync daemon: module list not confirmed, MANUAL CHECK. | nmap 7.94's rsync library rejects the greeting from rsync 3.2 and later (it adds checksum names), so the script prints nothing. PortGoblin then gives the manual `rsync rsync://host/` command. |
+| VNC (5900-5910) | `vnc-info` | VNC: VNC with no authentication, CRITICAL. | |
+| X11 (6000-6009) | nmap's `-sV` result, or `x11-access` | X11: Open X11 server, CRITICAL. | `x11-access` skips itself once `-sV` has identified the X server, because `-sV` already ran the same test (extra info "open" or "access denied"). |
+| IPMI (623/udp, open or open\|filtered) | `ipmi-version`, `ipmi-cipher-zero` | IPMI: IPMI cipher zero accepted, CRITICAL. IPMI exposed, LOW. | Needs root. Tested against nmap's example output only. |
+| Telnet, rlogin, rsh, rexec | Presence only | CLEAR: Telnet exposed, MEDIUM. rlogin, rsh or rexec exposed, HIGH. | No login attempts. |
+| TFTP (69/udp) | Presence only | CLEAR: TFTP exposed, MEDIUM. TFTP possibly exposed (`open\|filtered`), MANUAL CHECK. | No files are requested. |
+| TLS (tunnel ssl, or nmap's likely-TLS services) | `ssl-cert`, `ssl-enum-ciphers` | TLS, each grouped per host and port (see Grouping): protocols SSLv2 and SSLv3 HIGH, TLS 1.0 and 1.1 LOW. Ciphers by nmap's warning: anonymous and export HIGH, RC4, 64-bit block (SWEET32) and CBC in SSLv3 MEDIUM, MD5 integrity, weak key exchange and no forward secrecy LOW; with no warning, nmap's least strength sets it (F HIGH, D or E MEDIUM, C LOW). Expired TLS certificate MEDIUM. Self-signed TLS certificate LOW. Key under 2048 bits or MD5 or SHA-1 signature MEDIUM. | nmap 7.94 grades TLS 1.0 CBC suites "A", so protocols are checked separately from grades. Self-signed needs the issuer, which `ssl-cert` only prints with `-v`, so normal scans miss it. |
 
 ## Version intelligence
 
@@ -294,10 +331,11 @@ For every open service with a versioned CPE from `-sV`:
 - **End of life:**
     - Uses endoflife.date's API v1. Products are matched by the CPE identifiers endoflife.date publishes, plus aliases in `intelligence.eol_aliases` (`igor_sysoev:nginx`, `samba:samba`).
     - Versions are matched to a release cycle by prefix (1.0.2k is in 1.0.2; 1.1.10 is not in 1.1.1).
-    - EOL-nnn findings are manual checks.
+    - End-of-life results are EOL findings at MEDIUM ("End-of-life software: <product> <cycle> ended <date>"), worked out from the version nmap reported.
 - **Where results appear:**
     - Every result is labelled "version-based, unconfirmed, distro backports possible", and distro builds get a note.
-    - Services with a KEV-listed CVE or a Metasploit module go into quick wins as VER-nnn manual checks.
+    - Services with a KEV-listed CVE or a Metasploit module become VER findings ("<service>: KEV-listed CVE and/or Metasploit module"), at the CVSS band of the worst such CVE: 9 and over CRITICAL, 7 HIGH, 4 MEDIUM, lower LOW. With no CVSS score they are manual checks. "Why it matters" ends with the rating, for example "Rating: NVD CVSS 8.1 (v3.1) for CVE-2026-123158, CISA KEV, raised here as HIGH." Each keeps manual steps to confirm the version, since the match is by version only.
+    - The Vulnerable versions table adds a Level column: the CVSS band of each row's worst CVE.
     - All other matches are in the Vulnerable versions table, with every CVE under `--verbose`.
     - Ports with no versioned CPE report `CVE check not possible: no version detected`.
 
@@ -391,7 +429,9 @@ Drop a file into `portgoblin/checks/`. The engine does not need editing.
 
 - `ScriptCheck`: set `scripts` (allowlisted NSE scripts), optionally `script_args`, `protocol` and `states`, and implement `matches(port)` and `evaluate(host, ports, results)`. The runner batches and reuses script output.
 - `DirectCheck`: implement `matches(port)` and `async run(ctx, host, ports)`, using `ctx.run_tool(...)` or `ctx.http_get(...)` so every request lands in the check log.
-- Return `Finding` objects. Use the same `finding_id` for the same problem on every host, so results group. Every issue and manual check needs a reproduce command.
+- Set `prefix` (for example `SMB`); IDs are numbered per prefix in each report.
+- Return `Finding` objects (the `finding()` helper) at a level from `Status`. Use the same title for the same problem on every host, so results group. Every finding rated LOW or worse, and every manual check, needs a reproduce command.
+- For several problems of one kind on one host and port, build `Problem` objects and call `grouped_finding()`: it keeps a single problem's own title and groups two or more at the worst level.
 - New scripts must be added to `nse.allowlist`. A test fails if a check uses a script that is not on it.
 
 ## Development

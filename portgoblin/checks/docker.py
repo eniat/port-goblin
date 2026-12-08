@@ -11,6 +11,7 @@ from portgoblin.core.models import Finding, Host, Port, Status
 
 class DockerApiUnauthenticated(DirectCheck):
     check_id = "docker-api"
+    prefix = "DOCKER"
     name = "Docker API authentication"
 
     def matches(self, port: Port) -> bool:
@@ -28,7 +29,7 @@ class DockerApiUnauthenticated(DirectCheck):
                 # A Docker daemon with --tlsverify refuses clients without a certificate.
                 out.append(
                     finding(
-                        "DOCKER-001",
+                        "DOCKER",
                         self.check_id,
                         "Unauthenticated Docker API",
                         Status.OK,
@@ -48,10 +49,10 @@ class DockerApiUnauthenticated(DirectCheck):
             if result.status == 200 and isinstance(data, dict) and "ApiVersion" in data:
                 out.append(
                     finding(
-                        "DOCKER-001",
+                        "DOCKER",
                         self.check_id,
                         "Unauthenticated Docker API",
-                        Status.ISSUE,
+                        Status.CRITICAL,
                         [target],
                         "Anyone who can reach this API can start containers, which normally "
                         "means root on the host.",
@@ -65,7 +66,7 @@ class DockerApiUnauthenticated(DirectCheck):
             elif result.status in (401, 403):
                 out.append(
                     finding(
-                        "DOCKER-001",
+                        "DOCKER",
                         self.check_id,
                         "Unauthenticated Docker API",
                         Status.OK,

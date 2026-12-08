@@ -19,7 +19,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import ClassVar, Protocol
 
-from portgoblin.core.models import CheckRecord, Finding, Host, Port, Status
+from portgoblin.core.models import ORDER, CheckRecord, Finding, Host, Port, Status, worst
 
 NSEDOC = "https://nmap.org/nsedoc/scripts/{}.html"
 
@@ -103,6 +103,7 @@ class CheckContext(Protocol):
 
 class BaseCheck:
     check_id: ClassVar[str]  # for example "smb-null-session"
+    prefix: ClassVar[str] = "CHK"  # finding ID prefix, for example "SMB"
     name: ClassVar[str]  # shown in progress and Not assessed lines
     protocol: ClassVar[str] = "tcp"
     states: ClassVar[tuple[str, ...]] = ("open",)
@@ -124,7 +125,7 @@ class BaseCheck:
 
     def not_assessed(self, host: Host, ports: Iterable[Port], reason: str) -> Finding:
         return Finding(
-            finding_id=f"NA-{self.check_id}",
+            prefix=self.prefix,
             check=self.check_id,
             title=self.name,
             status=Status.NOT_ASSESSED,
@@ -168,7 +169,7 @@ def nmap_repro(
 
 
 def finding(
-    finding_id: str,
+    prefix: str,
     check: str,
     title: str,
     status: Status,
@@ -181,7 +182,7 @@ def finding(
     refs: Iterable[str] = (),
 ) -> Finding:
     return Finding(
-        finding_id=finding_id,
+        prefix=prefix,
         check=check,
         title=title,
         status=status,
@@ -192,4 +193,68 @@ def finding(
         reproduce=list(reproduce),
         manual_steps=list(manual),
         references=list(refs),
+    )
+
+
+@dataclass
+class Problem:
+    """One weakness of a kind that groups per host and port (TLS ciphers, SSH algorithms)."""
+
+    level: Status
+    title: str
+    detail: str
+    why: str
+    fix: str | None = None
+
+
+def grouped_finding(
+    prefix: str,
+    check: str,
+    target: str,
+    problems: list[Problem],
+    group_title: str,
+    reproduce: Iterable[str],
+    refs: Iterable[str] = (),
+    rating: str | None = None,
+) -> Finding:
+    """One finding for every problem of a kind on one host and port, at the worst level.
+
+    A single problem keeps its own title. Several become group_title, with one numbered line
+    per problem and its level. Observed lines start with the target so grouping across hosts
+    keeps each host's lines. rating ends "Why it matters" (the tool's own rating)."""
+    problems = sorted(problems, key=lambda p: ORDER.index(p.level))
+    level = worst([p.level for p in problems])
+    unique_fixes = list(dict.fromkeys(p.fix for p in problems if p.fix))
+    if len(problems) == 1:
+        only = problems[0]
+        title, observed, why = only.title, f"{target}: {only.detail}", only.why
+        fixes = unique_fixes
+    else:
+        title = group_title
+        observed = "\n".join(
+            f"{target}: {n}. {p.level.name} {p.title}: {p.detail}"
+            for n, p in enumerate(problems, start=1)
+        )
+        unique_whys = list(dict.fromkeys(p.why for p in problems))
+        if len(unique_whys) == 1:
+            why = unique_whys[0]
+        else:
+            why = "\n".join(f"{n}. {p.why}" for n, p in enumerate(problems, start=1))
+        if len(unique_fixes) <= 1:
+            fixes = unique_fixes
+        else:
+            fixes = [f"{n}. {p.fix}" for n, p in enumerate(problems, start=1) if p.fix]
+    if rating:
+        why += f"\nRating: {rating}, raised here as {level.name}."
+    return finding(
+        prefix,
+        check,
+        title,
+        level,
+        [target],
+        why,
+        observed=observed,
+        fix="\n".join(fixes) or None,
+        reproduce=reproduce,
+        refs=refs,
     )

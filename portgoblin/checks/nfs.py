@@ -16,8 +16,16 @@ def parse_exports(output: str) -> list[tuple[str, str]]:
     return exports
 
 
+ANY_HOST = {"*", "(everyone)", "everyone", "0.0.0.0/0", "0.0.0.0/0.0.0.0"}
+
+
+def allows_any_host(clients: str) -> bool:
+    return any(client in ANY_HOST for client in clients.split())
+
+
 class NfsExports(ScriptCheck):
     check_id = "nfs-exports"
+    prefix = "NFS"
     name = "NFS exports"
     scripts = ("nfs-showmount",)
 
@@ -35,15 +43,26 @@ class NfsExports(ScriptCheck):
                 continue
             target = hp(host, port)
             listed = "; ".join(f"{path} allowed {clients}" for path, clients in exports)
+            why = (
+                "Exports open to everyone, or to address ranges an attacker can use, may be "
+                "mountable without credentials."
+            )
+            level = Status.MEDIUM
+            open_to_all = [path for path, clients in exports if allows_any_host(clients)]
+            if open_to_all:
+                level = Status.HIGH
+                why += (
+                    f"\nRaised to HIGH because {', '.join(open_to_all)} "
+                    f"{'is' if len(open_to_all) == 1 else 'are'} exported to any host."
+                )
             return [
                 finding(
-                    "NFS-001",
+                    "NFS",
                     self.check_id,
                     "NFS exports visible",
-                    Status.ISSUE,
+                    level,
                     [target],
-                    "Exports open to everyone, or to address ranges an attacker can use, may be "
-                    "mountable without credentials.",
+                    why,
                     observed=f"{target}: {listed}",
                     fix="Limit each export to the hosts that need it in /etc/exports, and use "
                     "root_squash. Firewall mountd and NFS from other networks.",
@@ -62,7 +81,7 @@ class NfsExports(ScriptCheck):
             port = ports[0]
             return [
                 finding(
-                    "NFS-001",
+                    "NFS",
                     self.check_id,
                     "NFS exports visible",
                     Status.OK,

@@ -12,6 +12,7 @@ from portgoblin.core.models import Finding, Host, Port, Status
 
 class VncNoAuth(ScriptCheck):
     check_id = "vnc-auth"
+    prefix = "VNC"
     name = "VNC authentication"
     scripts = ("vnc-info",)
 
@@ -37,10 +38,10 @@ class VncNoAuth(ScriptCheck):
             ):
                 out.append(
                     finding(
-                        "VNC-001",
+                        "VNC",
                         self.check_id,
                         "VNC with no authentication",
-                        Status.ISSUE,
+                        Status.CRITICAL,
                         [target],
                         "Anyone who can reach the port gets the desktop without a password.",
                         observed=f"{target}: security types {', '.join(types)}",
@@ -53,7 +54,7 @@ class VncNoAuth(ScriptCheck):
             else:
                 out.append(
                     finding(
-                        "VNC-001",
+                        "VNC",
                         self.check_id,
                         "VNC with no authentication",
                         Status.OK,
@@ -68,6 +69,7 @@ class VncNoAuth(ScriptCheck):
 
 class X11Open(ScriptCheck):
     check_id = "x11-access"
+    prefix = "X11"
     name = "X11 access"
     scripts = ("x11-access",)
 
@@ -89,10 +91,10 @@ class X11Open(ScriptCheck):
             if granted:
                 out.append(
                     finding(
-                        "X11-001",
+                        "X11",
                         self.check_id,
                         "Open X11 server",
-                        Status.ISSUE,
+                        Status.CRITICAL,
                         [target],
                         "Anyone who can connect can capture the screen and keystrokes and inject "
                         "input.",
@@ -107,7 +109,7 @@ class X11Open(ScriptCheck):
             elif info == "access denied" or "x11-access" in results.ran:
                 out.append(
                     finding(
-                        "X11-001",
+                        "X11",
                         self.check_id,
                         "Open X11 server",
                         Status.OK,

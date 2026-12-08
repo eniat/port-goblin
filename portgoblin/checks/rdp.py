@@ -30,6 +30,7 @@ def parse_layers(output: str) -> dict[str, str]:
 
 class RdpNla(ScriptCheck):
     check_id = "rdp-nla"
+    prefix = "RDP"
     name = "RDP Network Level Authentication"
     scripts = ("rdp-enum-encryption",)
 
@@ -56,10 +57,10 @@ class RdpNla(ScriptCheck):
             if allowed:
                 out.append(
                     finding(
-                        "RDP-001",
+                        "RDP",
                         self.check_id,
                         "RDP without NLA",
-                        Status.ISSUE,
+                        Status.MEDIUM,
                         [target],
                         "Without NLA the login screen is reachable before authentication, which "
                         "exposes more of the RDP stack to unauthenticated users.",
@@ -73,7 +74,7 @@ class RdpNla(ScriptCheck):
             else:
                 out.append(
                     finding(
-                        "RDP-001",
+                        "RDP",
                         self.check_id,
                         "RDP without NLA",
                         Status.OK,
@@ -96,6 +97,7 @@ INFO_KEYS = (
 
 class RdpNtlmInfo(ScriptCheck):
     check_id = "rdp-ntlm-info"
+    prefix = "RDP"
     name = "RDP NTLM information"
     scripts = ("rdp-ntlm-info",)
 
@@ -118,10 +120,10 @@ class RdpNtlmInfo(ScriptCheck):
             target = hp(host, port)
             out.append(
                 finding(
-                    "RDP-002",
+                    "RDP",
                     self.check_id,
                     "RDP discloses host and domain names",
-                    Status.OBSERVATION,
+                    Status.INFO,
                     [target],
                     "The NTLM challenge gives domain, host name and Windows build to anyone "
                     "who connects. Useful for mapping the domain.",

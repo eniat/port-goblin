@@ -35,6 +35,7 @@ def listing_names(output: str) -> tuple[list[str], list[str]]:
 
 class FtpAnonymous(ScriptCheck):
     check_id = "ftp-anonymous"
+    prefix = "FTP"
     name = "FTP anonymous login"
     scripts = ("ftp-anon",)
 
@@ -54,17 +55,27 @@ class FtpAnonymous(ScriptCheck):
                 if len(names) > NAME_LIMIT:
                     shown += f" (+{len(names) - NAME_LIMIT} more)"
                 observed = f"{target}: anonymous login allowed; top-level names: {shown}"
+                why = (
+                    "Anyone can log in without credentials and read whatever the FTP root "
+                    "exposes."
+                )
+                level = Status.MEDIUM
                 if writeable:
                     observed += f"; nmap marks writeable: {', '.join(writeable)}"
+                    level = Status.HIGH
+                    why += (
+                        "\nRaised to HIGH because nmap marks part of the anonymous area writeable "
+                        "(from the listing's permissions; nothing was written), so anyone may "
+                        "also be able to upload files."
+                    )
                 out.append(
                     finding(
-                        "FTP-001",
+                        "FTP",
                         self.check_id,
                         "Anonymous FTP login allowed",
-                        Status.ISSUE,
+                        level,
                         [target],
-                        "Anyone can log in without credentials and read whatever the FTP root "
-                        "exposes.",
+                        why,
                         observed=observed,
                         fix="Disable anonymous login (for vsftpd: anonymous_enable=NO), or "
                         "confirm the content is meant to be public.",
@@ -75,7 +86,7 @@ class FtpAnonymous(ScriptCheck):
             elif "ftp-anon" in results.ran:
                 out.append(
                     finding(
-                        "FTP-001",
+                        "FTP",
                         self.check_id,
                         "Anonymous FTP login allowed",
                         Status.OK,

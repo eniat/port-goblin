@@ -15,12 +15,12 @@ from rich.table import Table
 from rich.text import Text
 
 from portgoblin import TAGLINE, __version__
-from portgoblin.analysis.quick_wins import Sections, sections
+from portgoblin.analysis.quick_wins import Sections, host_counts, sections
 from portgoblin.analysis.services import group_services, open_filtered_udp
 from portgoblin.analysis.versions import LABEL
 from portgoblin.core import nmap_runner as nr
 from portgoblin.core.engine import RunState, state_summary
-from portgoblin.core.models import Finding, Host, Report, Status
+from portgoblin.core.models import ORDER, SEVERITIES, Finding, Host, Report, Status
 from portgoblin.core.preflight import PreflightPlan, ToolStatus, format_duration, timing_label
 from portgoblin.output import art
 
@@ -280,7 +280,7 @@ def _port_list(ports: list[int]) -> str:
     return shown
 
 
-def _summary(console: Console, report: Report) -> None:
+def _summary(console: Console, report: Report, parts: Sections) -> None:
     scan = report.scan
     table = _kv_table()
     if report.source == "scan":
@@ -293,19 +293,52 @@ def _summary(console: Console, report: Report) -> None:
         if scan.nmap_versions:
             table.add_row("nmap", ", ".join(scan.nmap_versions))
     live = len(scan.live_hosts())
-    parts = [plural(live, "host")]
+    live_parts = [plural(live, "host")]
     if report.tcp_scanned:
-        parts.append(f"{scan.count_ports('tcp', 'open')} TCP open")
+        live_parts.append(f"{scan.count_ports('tcp', 'open')} TCP open")
     if report.udp_scanned:
-        parts.append(f"{scan.count_ports('udp', 'open')} UDP open")
-        parts.append(f"{scan.count_ports('udp', 'open|filtered')} UDP open|filtered")
-    table.add_row("Live", " | ".join(parts))
+        live_parts.append(f"{scan.count_ports('udp', 'open')} UDP open")
+        live_parts.append(f"{scan.count_ports('udp', 'open|filtered')} UDP open|filtered")
+    table.add_row("Live", " | ".join(live_parts))
     if report.duration_seconds is not None:
         table.add_row("Duration", format_duration(report.duration_seconds))
+    if report.checks_run or report.intel_run:
+        shown = [status for status in ORDER if status is not Status.OK]
+        table.add_row("Results", counts_text(parts.counts(), include_zero=True, only=tuple(shown)))
     if report.interrupted:
         table.add_row("Status", "[yellow]Interrupted: results so far[/yellow]")
     console.print(Panel(table, box=box.ROUNDED))
     console.print()
+
+
+def _results_by_host(console: Console, report: Report, parts: Sections) -> None:
+    """One column per status except OK, as in ProbeGoblin's combined table."""
+    if not (report.checks_run or report.intel_run):
+        return
+    per_host = host_counts(parts.all)
+    addresses = [h.address for h in report.scan.live_hosts()]
+    addresses += [a for a in per_host if a not in addresses]
+    if not addresses:
+        return
+    statuses = [status for status in ORDER if status is not Status.OK]
+    table = Table(
+        title="Results by host", title_justify="left", box=box.SIMPLE_HEAD, title_style="bold"
+    )
+    table.add_column("Host", no_wrap=True)
+    for status in statuses:
+        table.add_column(
+            STATUS_STYLE[status][0].title(), justify="right", header_style=COUNT_STYLE[status]
+        )
+    for address in addresses:
+        counts = per_host.get(address, {})
+        table.add_row(
+            address,
+            *(
+                Text(str(counts.get(s, 0)), style=COUNT_STYLE[s] if counts.get(s) else "grey50")
+                for s in statuses
+            ),
+        )
+    console.print(table)
 
 
 def _hosts_table(console: Console, report: Report) -> None:
@@ -388,12 +421,56 @@ def _services(console: Console, report: Report) -> None:
     console.print()
 
 
-STATUS_TAGS = {
-    Status.ISSUE: "[bold red]ISSUE[/bold red]",
-    Status.MANUAL_CHECK: "[bold yellow]CHECK[/bold yellow]",
-    Status.OBSERVATION: "[bold cyan]NOTE[/bold cyan]",
-    Status.OK: "[green]OK[/green]",
+STATUS_STYLE = {
+    Status.CRITICAL: ("CRITICAL", "bold white on dark_red"),
+    Status.HIGH: ("HIGH", "bold white on red3"),
+    Status.MEDIUM: ("MEDIUM", "bold black on dark_orange"),
+    Status.LOW: ("LOW", "bold black on yellow3"),
+    Status.INFO: ("INFO", "bold white on dodger_blue3"),
+    Status.MANUAL_CHECK: ("MANUAL CHECK", "bold black on gold1"),
+    Status.OBSERVATION: ("OBSERVATION", "bold black on grey70"),
+    Status.OK: ("OK", "bold white on green4"),
+    Status.NOT_ASSESSED: ("NOT ASSESSED", "bold white on grey42"),
 }
+PLURAL = {
+    Status.CRITICAL: ("critical", "critical"),
+    Status.HIGH: ("high", "high"),
+    Status.MEDIUM: ("medium", "medium"),
+    Status.LOW: ("low", "low"),
+    Status.INFO: ("info", "info"),
+    Status.MANUAL_CHECK: ("manual check", "manual checks"),
+    Status.OBSERVATION: ("observation", "observations"),
+    Status.OK: ("ok", "ok"),
+    Status.NOT_ASSESSED: ("not assessed", "not assessed"),
+}
+COUNT_STYLE = {
+    Status.CRITICAL: "bold dark_red",
+    Status.HIGH: "bold red3",
+    Status.MEDIUM: "bold dark_orange",
+    Status.LOW: "bold yellow3",
+    Status.INFO: "bold dodger_blue1",
+    Status.MANUAL_CHECK: "bold gold1",
+    Status.OBSERVATION: "bold grey70",
+    Status.OK: "bold green",
+    Status.NOT_ASSESSED: "grey50",
+}
+
+
+def counts_text(
+    counts: dict[Status, int], include_zero: bool = False, only: tuple[Status, ...] = ()
+) -> Text:
+    """For example "1 high | 2 medium | 3 low | 4 info", worst first."""
+    statuses = [s for s in ORDER if not only or s in only]
+    parts = [(s, counts.get(s, 0)) for s in statuses if include_zero or counts.get(s, 0)]
+    text = Text()
+    for index, (status, number) in enumerate(parts):
+        if index:
+            text.append(" | ", style="grey50")
+        word = PLURAL[status][0 if number == 1 else 1]
+        text.append(f"{number} {word}", style=COUNT_STYLE[status] if number else "grey50")
+    return text
+
+
 LINE_LIMIT = 5
 
 
@@ -405,10 +482,12 @@ def _limited(items: list[str], verbose: bool, limit: int = LINE_LIMIT) -> list[s
 
 def _finding_block(console: Console, finding: Finding, verbose: bool) -> None:
     hosts_label = host_count_label(finding.hosts)
-    console.print(
-        f"  {STATUS_TAGS.get(finding.status, '')}  {escape(finding.finding_id)}  "
-        f"{escape(finding.title)} ({hosts_label})"
-    )
+    label, style = STATUS_STYLE[finding.status]
+    head = Text("  ")
+    head.append(f" {label} ", style=style)
+    head.append(f"  {finding.finding_id}", style="bold")
+    head.append(f"  {finding.title} ({hosts_label})")
+    console.print(head)
     table = Table(box=None, show_header=False, padding=(0, 2, 0, 4))
     table.add_column(style="bold", no_wrap=True)
     table.add_column(overflow="fold")
@@ -430,10 +509,10 @@ def _finding_block(console: Console, finding: Finding, verbose: bool) -> None:
 
 
 def _quick_wins(console: Console, parts: Sections, verbose: bool) -> None:
-    console.print(
-        f"[bold]Quick wins[/bold]   {plural(parts.issue_count, 'issue')} | "
-        f"{plural(parts.manual_count, 'manual check')}"
-    )
+    head = Text("Quick wins   ", style="bold")
+    counts = counts_text(parts.counts(), only=(*SEVERITIES, Status.MANUAL_CHECK))
+    head.append_text(counts if counts.plain else Text("nothing to report", style="green"))
+    console.print(head)
     console.print()
     for finding in parts.quick_wins:
         _finding_block(console, finding, verbose)
@@ -482,6 +561,14 @@ def _not_assessed(console: Console, report: Report, parts: Sections, verbose: bo
     console.print()
 
 
+def _level_label(level: Status | None) -> Text:
+    """A row's CVSS band as a coloured label; "-" for rows with only end of life."""
+    if level is None:
+        return Text("-")
+    label, style = STATUS_STYLE[level]
+    return Text(f" {label} ", style=style)
+
+
 def _epss(value: float | None) -> str:
     return f"{value:.2f}" if value is not None else "-"
 
@@ -503,6 +590,7 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
     table = Table(box=box.SIMPLE_HEAD, padding=(0, 1))
     table.add_column("Host:Port", no_wrap=True)
     table.add_column("Service", overflow="fold", min_width=14)
+    table.add_column("Level", no_wrap=True)
     for column in ("CVEs", "KEV", "EPSS", edb, msf):
         table.add_column(column, justify="right", no_wrap=True)
     table.add_column(eol, overflow="fold")
@@ -510,6 +598,7 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
         table.add_row(
             row.target,
             escape(row.service),
+            _level_label(row.level),
             str(len(row.cves)),
             str(row.kev_count) if row.kev_count else "-",
             _epss(row.max_epss),
@@ -567,11 +656,12 @@ def _check_log(console: Console, report: Report) -> None:
 def render_report(console: Console, report: Report, verbose: bool = False) -> None:
     parts = sections(report.findings)
     banner(console)
-    _summary(console, report)
+    _summary(console, report, parts)
     if report.checks_run or report.intel_run:
         _quick_wins(console, parts, verbose)
     _observations(console, parts, verbose)
     _vulnerable_versions(console, report, verbose)
+    _results_by_host(console, report, parts)
     _hosts_table(console, report)
     if verbose:
         for host in report.scan.live_hosts():

@@ -92,8 +92,11 @@ def test_default_script_output_is_reused_not_rerun(tmp_path):
     cmd = runner.calls[0]
     assert cmd[cmd.index("--script") + 1] == "ssh2-enum-algos"
     assert cmd[cmd.index("-p") + 1] == "22"
-    statuses = {(f.finding_id, f.status) for f in findings}
-    assert ("FTP-001", Status.OK) in statuses and ("SSH-001", Status.ISSUE) in statuses
+    statuses = {(f.prefix, f.status) for f in findings}
+    # aes128-cbc in the fake output is the only weak algorithm: one LOW problem, own title.
+    assert ("FTP", Status.OK) in statuses and ("SSH", Status.LOW) in statuses
+    ssh = next(f for f in findings if f.prefix == "SSH")
+    assert ssh.title == "SSH CBC mode ciphers offered"
     assert any(r.sent.startswith("nothing") and "ftp-anon" in r.result for r in fu.ctx.records)
 
 
@@ -118,6 +121,7 @@ def test_udp_checks_need_root(tmp_path):
 def test_unknown_script_is_refused_and_reported(tmp_path):
     class Rogue(ScriptCheck):
         check_id = "rogue"
+        prefix = "ROGUE"
         name = "Rogue"
         scripts = ("smb-brute",)
 
@@ -149,6 +153,7 @@ def test_nmap_failure_reports_not_assessed(tmp_path):
 def test_a_crashing_check_does_not_stop_the_others(tmp_path):
     class Broken(ScriptCheck):
         check_id = "broken"
+        prefix = "BROKEN"
         name = "Broken"
 
         def matches(self, port):

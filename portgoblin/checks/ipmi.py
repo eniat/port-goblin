@@ -11,6 +11,7 @@ from portgoblin.core.models import Finding, Host, Port, Status
 
 class IpmiCipherZero(ScriptCheck):
     check_id = "ipmi"
+    prefix = "IPMI"
     name = "IPMI"
     protocol = "udp"
     states = ("open", "open|filtered")
@@ -30,10 +31,10 @@ class IpmiCipherZero(ScriptCheck):
             if "State: VULNERABLE" in zero:
                 out.append(
                     finding(
-                        "IPMI-001",
+                        "IPMI",
                         self.check_id,
                         "IPMI cipher zero accepted",
-                        Status.ISSUE,
+                        Status.CRITICAL,
                         [target],
                         "Cipher suite 0 lets anyone log in to the BMC with any password if they "
                         "know a valid user name, giving control of the server hardware.",
@@ -47,7 +48,7 @@ class IpmiCipherZero(ScriptCheck):
             elif zero and "NOT VULNERABLE" in zero:
                 out.append(
                     finding(
-                        "IPMI-001",
+                        "IPMI",
                         self.check_id,
                         "IPMI cipher zero accepted",
                         Status.OK,
@@ -60,10 +61,10 @@ class IpmiCipherZero(ScriptCheck):
                 lines = ", ".join(line.strip() for line in version.splitlines() if line.strip())
                 out.append(
                     finding(
-                        "IPMI-002",
+                        "IPMI",
                         self.check_id,
                         "IPMI exposed",
-                        Status.OBSERVATION,
+                        Status.LOW,
                         [target],
                         "A BMC answers on this address. BMCs often allow password hash "
                         "retrieval (RAKP) by design, so their exposure matters.",

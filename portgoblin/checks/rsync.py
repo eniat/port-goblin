@@ -23,6 +23,7 @@ def parse_modules(output: str) -> list[str]:
 
 class RsyncModules(ScriptCheck):
     check_id = "rsync-modules"
+    prefix = "RSYNC"
     name = "rsync modules"
     scripts = ("rsync-list-modules",)
 
@@ -40,10 +41,10 @@ class RsyncModules(ScriptCheck):
             if modules:
                 out.append(
                     finding(
-                        "RSYNC-001",
+                        "RSYNC",
                         self.check_id,
                         "rsync modules listed",
-                        Status.OBSERVATION,
+                        Status.INFO,
                         [target],
                         "Module names are visible without credentials. Modules without auth "
                         "users may be readable by anyone.",
@@ -59,7 +60,7 @@ class RsyncModules(ScriptCheck):
             elif "rsync-list-modules" in results.ran:
                 out.append(
                     finding(
-                        "RSYNC-002",
+                        "RSYNC",
                         self.check_id,
                         "rsync daemon: module list not confirmed",
                         Status.MANUAL_CHECK,

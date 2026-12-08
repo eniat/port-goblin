@@ -1,39 +1,55 @@
-"""Groups findings across hosts and sorts them into the report sections."""
+"""Groups findings across hosts, numbers them and sorts them into the report sections."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from portgoblin.core.models import Finding, Status, group_findings
+from portgoblin.core.models import (
+    ORDER,
+    SEVERITIES,
+    Finding,
+    Status,
+    assign_ids,
+    group_findings,
+)
 
 
 @dataclass
 class Sections:
-    quick_wins: list[Finding] = field(default_factory=list)  # issues, then manual checks
+    quick_wins: list[Finding] = field(default_factory=list)  # CRITICAL to INFO, then manual
     observations: list[Finding] = field(default_factory=list)
     passed: list[Finding] = field(default_factory=list)
     not_assessed: list[Finding] = field(default_factory=list)
+    all: list[Finding] = field(default_factory=list)
 
-    @property
-    def issue_count(self) -> int:
-        return sum(1 for f in self.quick_wins if f.status is Status.ISSUE)
+    def counts(self) -> dict[Status, int]:
+        counts: dict[Status, int] = {}
+        for finding in self.all:
+            counts[finding.status] = counts.get(finding.status, 0) + 1
+        return counts
 
-    @property
-    def manual_count(self) -> int:
-        return sum(1 for f in self.quick_wins if f.status is Status.MANUAL_CHECK)
+
+def _ordered(findings: list[Finding]) -> list[Finding]:
+    """Worst first; within a level, by ID (prefix, then number)."""
+    return sorted(findings, key=lambda f: (ORDER.index(f.status), f.finding_id))
 
 
 def sections(findings: list[Finding]) -> Sections:
-    grouped = group_findings(findings)
-    result = Sections()
-    result.quick_wins = sorted(
-        (f for f in grouped if f.status is Status.ISSUE), key=lambda f: f.finding_id
-    ) + sorted((f for f in grouped if f.status is Status.MANUAL_CHECK), key=lambda f: f.finding_id)
-    result.observations = sorted(
-        (f for f in grouped if f.status is Status.OBSERVATION), key=lambda f: f.finding_id
-    )
-    result.passed = sorted(
-        (f for f in grouped if f.status is Status.OK), key=lambda f: f.finding_id
-    )
-    result.not_assessed = [f for f in grouped if f.status is Status.NOT_ASSESSED]
+    grouped = assign_ids(group_findings(findings))
+    result = Sections(all=grouped)
+    shown = (*SEVERITIES, Status.MANUAL_CHECK)
+    result.quick_wins = _ordered([f for f in grouped if f.status in shown])
+    result.observations = _ordered([f for f in grouped if f.status is Status.OBSERVATION])
+    result.passed = _ordered([f for f in grouped if f.status is Status.OK])
+    result.not_assessed = _ordered([f for f in grouped if f.status is Status.NOT_ASSESSED])
     return result
+
+
+def host_counts(findings: list[Finding]) -> dict[str, dict[Status, int]]:
+    """Per host address, how many findings of each status list it (once per finding)."""
+    counts: dict[str, dict[Status, int]] = {}
+    for finding in findings:
+        for address in dict.fromkeys(entry.split(":", 1)[0] for entry in finding.hosts):
+            per_host = counts.setdefault(address, {})
+            per_host[finding.status] = per_host.get(finding.status, 0) + 1
+    return counts

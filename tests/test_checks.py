@@ -27,7 +27,7 @@ from portgoblin.checks.smb import SmbNullGuest, SmbSigning, SmbV1, parse_netexec
 from portgoblin.checks.snmp import SnmpPublic
 from portgoblin.checks.ssh import SshAlgorithms
 from portgoblin.checks.tls import TlsCheck
-from portgoblin.core.models import Status, group_findings
+from portgoblin.core.models import SEVERITIES, Status, group_findings
 from portgoblin.core.nmap_parser import parse_file
 
 CHECKS = Path(__file__).parent / "fixtures" / "checks"
@@ -54,13 +54,14 @@ def run(check, host, ran=()):
 
 
 def by_status(findings):
-    return {(f.finding_id, f.status) for f in findings}
+    return {(f.prefix, f.title, f.status) for f in findings}
 
 
 def test_ftp_anonymous_real_vsftpd():
     host = host_of("ftp_anon.xml")
     (finding,) = run(FtpAnonymous(), host)
-    assert finding.status is Status.ISSUE
+    # vsftpd lists pub as drwxr-xr-x (not world writeable), so no raise to HIGH.
+    assert finding.status is Status.MEDIUM
     assert "backup.zip, pub, readme.txt" in finding.observed
     assert finding.reproduce[0] == "nmap -Pn -sV --script ftp-anon -p 21 127.0.0.1"
 
@@ -75,7 +76,10 @@ def test_ssh_weak_and_strong_real_openssh():
     host = host_of("ssh.xml")
     findings = {hp: f for f in run(SshAlgorithms(), host) for hp in f.hosts}
     weak = findings["127.0.0.1:2223"]
-    assert weak.status is Status.ISSUE
+    assert weak.status is Status.LOW and weak.title == "Weak SSH algorithms offered"
+    lines = weak.observed.splitlines()
+    assert lines[0].startswith("127.0.0.1:2223: 1. LOW SSH 64-bit block ciphers offered: 3des-cbc")
+    assert len(lines) == 5 and all(line.startswith("127.0.0.1:2223: ") for line in lines)
     for name in (
         "diffie-hellman-group14-sha1",
         "diffie-hellman-group-exchange-sha1",
@@ -94,9 +98,10 @@ def test_smb_weak_samba_real():
     host = host_of("smb_weak_nmap.xml")
     (signing,) = run(SmbSigning(), host)
     (v1,) = run(SmbV1(), host)
-    assert signing.status is Status.ISSUE and "enabled but not required" in signing.observed
-    assert "message_signing disabled" in signing.observed
-    assert v1.status is Status.ISSUE and "NT LM 0.12 (SMBv1)" in v1.observed
+    assert signing.status is Status.MEDIUM and signing.title == "SMB signing weaknesses"
+    assert "1. MEDIUM SMB signing not required" in signing.observed
+    assert "2. MEDIUM SMBv1 signing disabled" in signing.observed
+    assert v1.status is Status.MEDIUM and "NT LM 0.12 (SMBv1)" in v1.observed
     assert signing.hosts == ["127.0.0.1:445"]
 
 
@@ -172,8 +177,14 @@ def test_smb_null_guest_with_netexec():
     )
     host = smb_host()
     findings = asyncio.run(SmbNullGuest().run(ctx, host, SmbNullGuest().ports(host)))
-    assert by_status(findings) == {("SMB-003", Status.ISSUE), ("SMB-004", Status.OBSERVATION)}
+    assert by_status(findings) == {
+        ("SMB", "SMB null session share listing", Status.HIGH),
+        ("SMB", "SMB guest session accepted", Status.LOW),
+    }
     assert "public (READ)" in findings[0].observed
+    assert "Raised to HIGH because netexec reports READ or WRITE access on public" in (
+        findings[0].why_it_matters
+    )
     # One null and one guest attempt, empty passwords, never anything else.
     assert len(ctx.commands) == 2
     assert all(c[c.index("-p") + 1] == "" for c in ctx.commands)
@@ -190,7 +201,8 @@ def test_smb_unsafe_netexec_falls_back_to_smbclient():
     findings = asyncio.run(SmbNullGuest().run(ctx, host, SmbNullGuest().ports(host)))
     assert all(c[0] == "/usr/bin/smbclient" for c in ctx.commands)
     assert ctx.commands[0][:3] == ["/usr/bin/smbclient", "-N", "-L"]
-    assert findings[0].status is Status.ISSUE
+    # smbclient gives names but no access rights, so no raise to HIGH.
+    assert findings[0].status is Status.MEDIUM
 
 
 def test_smb_no_tools_not_assessed_with_install_command():
@@ -203,7 +215,7 @@ def test_smb_no_tools_not_assessed_with_install_command():
 def test_redis_real():
     host = host_of("redis.xml")
     findings = {f.hosts[0]: f for f in run(RedisUnauthenticated(), host, ran=["redis-info"])}
-    assert findings["127.0.0.1:6379"].status is Status.ISSUE
+    assert findings["127.0.0.1:6379"].status is Status.CRITICAL
     assert "7.0.15" in findings["127.0.0.1:6379"].observed
     assert findings["127.0.0.1:6380"].status is Status.OK
 
@@ -220,13 +232,13 @@ def test_rsync_modules_listed():
     results = results_for(host, ran=["rsync-list-modules"])
     results.ports[("tcp", 873)] = {"rsync-list-modules": "\n  backups\tNightly backups\n  www"}
     (finding,) = RsyncModules().evaluate(host, RsyncModules().ports(host), results)
-    assert finding.status is Status.OBSERVATION and "backups, www" in finding.observed
+    assert finding.status is Status.INFO and "backups, www" in finding.observed
 
 
 def test_snmp_public_real():
     host = host_of("snmp.xml")
     findings = run(SnmpPublic(), host)
-    assert [f.status for f in findings] == [Status.ISSUE]
+    assert [f.status for f in findings] == [Status.MEDIUM]
     assert "Linux fs01 6.8.0 test" in findings[0].observed
     assert "snmpcommunity=public" in findings[0].reproduce[0]
 
@@ -239,27 +251,30 @@ def test_snmp_only_on_confirmed_open():
 def test_ldap_anonymous_real():
     host = host_of("ldap_anon.xml")
     findings = run(LdapAnonymous(), host)
-    assert by_status(findings) == {("LDAP-001", Status.ISSUE), ("LDAP-002", Status.OBSERVATION)}
+    assert by_status(findings) == {
+        ("LDAP", "LDAP anonymous search allowed", Status.MEDIUM),
+        ("LDAP", "LDAP naming contexts readable", Status.OBSERVATION),
+    }
     assert "dc=nodomain" in findings[0].observed
 
 
 def test_ldap_refused_real():
     host = host_of("ldap_noanon.xml")
     findings = run(LdapAnonymous(), host, ran=["ldap-rootdse", "ldap-search"])
-    assert by_status(findings) == {("LDAP-001", Status.OK)}
+    assert by_status(findings) == {("LDAP", "LDAP anonymous search allowed", Status.OK)}
 
 
 def test_vnc_real():
     host = host_of("vnc_x11.xml")
     findings = {f.hosts[0]: f for f in run(VncNoAuth(), host)}
-    assert findings["127.0.0.1:5900"].status is Status.ISSUE
+    assert findings["127.0.0.1:5900"].status is Status.CRITICAL
     assert findings["127.0.0.1:5901"].status is Status.OK
 
 
 def test_x11_from_version_detection_real():
     host = host_of("vnc_x11.xml")
     findings = run(X11Open(), host)
-    assert {f.status for f in findings} == {Status.ISSUE}
+    assert {f.status for f in findings} == {Status.CRITICAL}
     assert len(group_findings(findings)[0].hosts) == 2
 
 
@@ -267,21 +282,32 @@ def test_tls_real_modern_and_tls10():
     host = host_of("tls.xml")
     check = TlsCheck(now=datetime(2026, 12, 1, tzinfo=UTC))
     findings = run(check, host)
-    statuses = {(f.finding_id, f.hosts[0], f.status) for f in findings}
-    assert ("TLS-001", "127.0.0.1:8443", Status.OK) in statuses
-    assert ("TLS-001", "127.0.0.1:9443", Status.ISSUE) in statuses
-    assert ("TLS-002", "127.0.0.1:9443", Status.ISSUE) in statuses
-    assert ("TLS-004", "127.0.0.1:8443", Status.OBSERVATION) in statuses
-    assert not any(f.finding_id == "TLS-003" for f in findings)
+    statuses = {(f.title, f.hosts[0], f.status) for f in findings}
+    assert ("Legacy SSL or TLS protocols offered", "127.0.0.1:8443", Status.OK) in statuses
+    assert ("TLS 1.0 offered", "127.0.0.1:9443", Status.LOW) in statuses
+    assert ("Anonymous key exchange cipher suites offered", "127.0.0.1:9443", Status.HIGH) in (
+        statuses
+    )
+    assert ("Self-signed TLS certificate", "127.0.0.1:8443", Status.LOW) in statuses
+    assert not any(f.title == "Expired TLS certificate" for f in findings)
+    anon = next(f for f in findings if f.title.startswith("Anonymous"))
+    assert "TLS_DH_anon_WITH_AES_128_CBC_SHA" in anon.observed
+    assert anon.why_it_matters.endswith(
+        "Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH."
+    )
 
 
 def test_tls_expired_and_weak_certificate():
     host = parse_file(CHECKS / "crafted_from_nsedoc.xml").hosts["10.0.0.31"]
     findings = run(TlsCheck(now=datetime(2026, 11, 27, tzinfo=UTC)), host)
-    ids = {f.finding_id: f for f in findings}
-    assert ids["TLS-003"].status is Status.ISSUE and "2020-01-01" in ids["TLS-003"].observed
-    assert "RSA 1024-bit key" in ids["TLS-005"].observed
-    assert "sha1WithRSAEncryption" in ids["TLS-005"].observed
+    titles = {f.title: f for f in findings}
+    expired = titles["Expired TLS certificate"]
+    assert expired.status is Status.MEDIUM and "2020-01-01" in expired.observed
+    weak = titles["Weak TLS certificate key or signature"]
+    assert weak.status is Status.MEDIUM
+    assert "1. MEDIUM TLS certificate key under 2048 bits: RSA 1024-bit key" in weak.observed
+    assert "2. MEDIUM TLS certificate signed with SHA-1" in weak.observed
+    assert "sha1WithRSAEncryption" in weak.observed
 
 
 def crafted(address):
@@ -290,40 +316,44 @@ def crafted(address):
 
 def test_rdp_nla():
     (open_rdp,) = run(RdpNla(), crafted("10.0.0.30"))
-    assert open_rdp.status is Status.ISSUE and "Native RDP, SSL, RDSTLS" in open_rdp.observed
+    assert open_rdp.status is Status.MEDIUM and "Native RDP, SSL, RDSTLS" in open_rdp.observed
     (nla,) = run(RdpNla(), crafted("10.0.0.31"))
     assert nla.status is Status.OK
 
 
 def test_nfs_exports():
     (finding,) = run(NfsExports(), crafted("10.0.0.30"))
-    assert finding.status is Status.ISSUE
+    # Both exports are limited to address ranges, so no raise to HIGH.
+    assert finding.status is Status.MEDIUM
     assert "/home/storage/backup allowed 10.46.200.0/255.255.255.0" in finding.observed
 
 
 def test_mongodb_names_only():
     (finding,) = run(MongoDbUnauthenticated(), crafted("10.0.0.30"))
-    assert finding.status is Status.ISSUE
+    assert finding.status is Status.HIGH
     assert "test, httpstorage, local, admin" in finding.observed
     assert "sizeOnDisk" not in finding.observed
 
 
 def test_ipmi():
     findings = run(IpmiCipherZero(), crafted("10.0.0.30"))
-    assert by_status(findings) == {("IPMI-001", Status.ISSUE), ("IPMI-002", Status.OBSERVATION)}
+    assert by_status(findings) == {
+        ("IPMI", "IPMI cipher zero accepted", Status.CRITICAL),
+        ("IPMI", "IPMI exposed", Status.LOW),
+    }
 
 
 def test_cleartext_presence_only():
     host = crafted("10.0.0.31")
     (telnet,) = run(TelnetExposed(), host)
-    assert telnet.status is Status.ISSUE and telnet.hosts == ["10.0.0.31:23"]
+    assert telnet.status is Status.MEDIUM and telnet.hosts == ["10.0.0.31:23"]
     (x11,) = run(X11Open(), host)
     assert x11.status is Status.OK
     other = crafted("10.0.0.32")
     (tftp,) = run(TftpExposed(), other)
     assert tftp.status is Status.MANUAL_CHECK and tftp.manual_steps
     (rlogin,) = run(RServicesExposed(), other)
-    assert "rlogin" in rlogin.observed
+    assert "rlogin" in rlogin.observed and rlogin.status is Status.HIGH
 
 
 def es_host():
@@ -357,7 +387,7 @@ def test_elasticsearch_unauthenticated_lists_index_names_only():
     (finding,) = asyncio.run(
         ElasticsearchUnauthenticated().run(ctx, host, ElasticsearchUnauthenticated().ports(host))
     )
-    assert finding.status is Status.ISSUE
+    assert finding.status is Status.HIGH
     assert "version 8.12.0" in finding.observed and "customers, logs" in finding.observed
     assert ctx.urls == ["http://10.0.0.40:9200/", "http://10.0.0.40:9200/_cat/indices?h=index"]
 
@@ -387,7 +417,7 @@ def test_docker_api():
         DockerApiUnauthenticated().run(ctx, host, DockerApiUnauthenticated().ports(host))
     )
     assert [(f.hosts[0], f.status) for f in findings] == [
-        ("10.0.0.40:2375", Status.ISSUE),
+        ("10.0.0.40:2375", Status.CRITICAL),
         ("10.0.0.40:2376", Status.OK),
     ]
 
@@ -398,8 +428,10 @@ def test_same_finding_grouped_across_hosts():
         host = host_of("smb_weak_nmap.xml").model_copy(update={"address": address})
         findings += run(SmbSigning(), host)
     (grouped,) = group_findings(findings)
+    assert grouped.title == "SMB signing weaknesses"
     assert grouped.hosts == ["10.0.0.1:445", "10.0.0.2:445", "10.0.0.3:445"]
-    assert len(grouped.observed.splitlines()) == 3
+    # Two numbered problems per host, each line starting with its host.
+    assert len(grouped.observed.splitlines()) == 6
 
 
 @pytest.mark.parametrize("check", [FtpAnonymous(), SshAlgorithms(), SmbSigning(), TlsCheck()])
@@ -407,5 +439,5 @@ def test_issues_always_have_a_reproduce_command(check):
     for name in ("ftp_anon.xml", "ssh.xml", "smb_weak_nmap.xml", "tls.xml"):
         host = host_of(name)
         for finding in run(check, host):
-            if finding.status in (Status.ISSUE, Status.MANUAL_CHECK):
+            if finding.status in (*SEVERITIES[:4], Status.MANUAL_CHECK):
                 assert finding.reproduce

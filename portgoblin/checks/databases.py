@@ -33,6 +33,7 @@ def _names(names: list[str]) -> str:
 
 class RedisUnauthenticated(ScriptCheck):
     check_id = "redis-auth"
+    prefix = "REDIS"
     name = "Redis authentication"
     scripts = ("redis-info",)
 
@@ -52,10 +53,10 @@ class RedisUnauthenticated(ScriptCheck):
             if output and version:
                 out.append(
                     finding(
-                        "REDIS-001",
+                        "REDIS",
                         self.check_id,
                         "Unauthenticated Redis",
-                        Status.ISSUE,
+                        Status.CRITICAL,
                         [target],
                         "Anyone who can reach the port can read and change all data, and Redis "
                         "commands can often be used to write files on the server.",
@@ -70,7 +71,7 @@ class RedisUnauthenticated(ScriptCheck):
             elif "redis-info" in results.ran and service_name(port) == "redis":
                 out.append(
                     finding(
-                        "REDIS-001",
+                        "REDIS",
                         self.check_id,
                         "Unauthenticated Redis",
                         Status.OK,
@@ -89,6 +90,7 @@ def mongodb_names(output: str) -> list[str]:
 
 class MongoDbUnauthenticated(ScriptCheck):
     check_id = "mongodb-auth"
+    prefix = "MONGO"
     name = "MongoDB authentication"
     scripts = ("mongodb-databases",)
 
@@ -105,10 +107,10 @@ class MongoDbUnauthenticated(ScriptCheck):
             if names:
                 out.append(
                     finding(
-                        "MONGO-001",
+                        "MONGO",
                         self.check_id,
                         "Unauthenticated MongoDB",
-                        Status.ISSUE,
+                        Status.HIGH,
                         [target],
                         "Database names were listed without credentials, so the data is likely "
                         "readable and writable by anyone who can reach the port.",
@@ -122,7 +124,7 @@ class MongoDbUnauthenticated(ScriptCheck):
             elif "mongodb-databases" in results.ran:
                 out.append(
                     finding(
-                        "MONGO-001",
+                        "MONGO",
                         self.check_id,
                         "Unauthenticated MongoDB",
                         Status.OK,
@@ -139,6 +141,7 @@ class ElasticsearchUnauthenticated(DirectCheck):
     """One GET / and one GET /_cat/indices?h=index. Index names only, never documents."""
 
     check_id = "elasticsearch-auth"
+    prefix = "ES"
     name = "Elasticsearch authentication"
 
     def matches(self, port: Port) -> bool:
@@ -157,7 +160,7 @@ class ElasticsearchUnauthenticated(DirectCheck):
             if root.status in (401, 403):
                 out.append(
                     finding(
-                        "ES-001",
+                        "ES",
                         self.check_id,
                         "Unauthenticated Elasticsearch",
                         Status.OK,
@@ -185,10 +188,10 @@ class ElasticsearchUnauthenticated(DirectCheck):
             listed = f"; indices {_names(names)}" if indices.status == 200 else ""
             out.append(
                 finding(
-                    "ES-001",
+                    "ES",
                     self.check_id,
                     "Unauthenticated Elasticsearch",
-                    Status.ISSUE,
+                    Status.HIGH,
                     [target],
                     "The REST API answers without credentials, so indexed data can be read and "
                     "changed by anyone who can reach it.",

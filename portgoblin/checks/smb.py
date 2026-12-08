@@ -8,9 +8,11 @@ import shlex
 from portgoblin.checks.base import (
     CheckContext,
     DirectCheck,
+    Problem,
     ScriptCheck,
     ScriptResults,
     finding,
+    grouped_finding,
     hp,
     nmap_repro,
     nsedoc,
@@ -30,8 +32,60 @@ def _primary(ports: list[Port]) -> Port:
     return next((p for p in ports if p.portid == 445), ports[0])
 
 
+RELAY = (
+    "Without required signing, NTLM authentication to this host can be relayed by an attacker "
+    "on the network."
+)
+SIGNING_FIX = (
+    "Require SMB signing (Group Policy: Microsoft network server: Digitally sign communications "
+    "(always); Samba: server signing = mandatory)."
+)
+
+
+def signing_problems(smb2: str, smb1: str) -> list[Problem]:
+    """Each SMB signing setting that allows relaying, from smb2-security-mode and
+    smb-security-mode output. All are MEDIUM: the relay risk is the same."""
+    problems: list[Problem] = []
+    for line in (line.strip() for line in smb2.splitlines()):
+        if line.startswith("Message signing enabled but not required"):
+            problems.append(
+                Problem(
+                    Status.MEDIUM, "SMB signing not required", f"SMBv2+: {line}", RELAY, SIGNING_FIX
+                )
+            )
+        elif line.startswith("Message signing is disabled"):
+            problems.append(
+                Problem(
+                    Status.MEDIUM, "SMB signing disabled", f"SMBv2+: {line}", RELAY, SIGNING_FIX
+                )
+            )
+    match = re.search(r"message_signing:\s*(\w+)", smb1)
+    if match and match.group(1) == "disabled":
+        problems.append(
+            Problem(
+                Status.MEDIUM,
+                "SMBv1 signing disabled",
+                "SMBv1: message_signing disabled",
+                RELAY,
+                SIGNING_FIX,
+            )
+        )
+    elif match and match.group(1) == "supported":
+        problems.append(
+            Problem(
+                Status.MEDIUM,
+                "SMBv1 signing not required",
+                "SMBv1: message_signing supported (not required)",
+                RELAY,
+                SIGNING_FIX,
+            )
+        )
+    return problems
+
+
 class SmbSigning(ScriptCheck):
     check_id = "smb-signing"
+    prefix = "SMB"
     name = "SMB signing"
     scripts = ("smb2-security-mode", "smb-security-mode")
 
@@ -44,34 +98,26 @@ class SmbSigning(ScriptCheck):
         port = _primary(ports)
         target = hp(host, port)
         repro = [nmap_repro(host, [port], ("smb2-security-mode",))]
-        problems = []
-        if "not required" in smb2 or "disabled" in smb2.lower():
-            problems.append("SMBv2+: " + _last_line(smb2))
-        match = re.search(r"message_signing:\s*(\w+)", smb1)
-        if match and match.group(1) in ("disabled", "supported"):
-            problems.append(f"SMBv1: message_signing {match.group(1)}")
+        problems = signing_problems(smb2, smb1)
+        if any(p.title.startswith("SMBv1") for p in problems):
             repro.append(nmap_repro(host, [port], ("smb-security-mode",)))
         if problems:
             return [
-                finding(
-                    "SMB-001",
+                grouped_finding(
+                    self.prefix,
                     self.check_id,
-                    "SMB signing not required",
-                    Status.ISSUE,
-                    [target],
-                    "Without required signing, NTLM authentication to this host can be relayed "
-                    "by an attacker on the network.",
-                    observed=f"{target}: {'; '.join(problems)}",
-                    fix="Require SMB signing (Group Policy: Microsoft network server: Digitally "
-                    "sign communications (always); Samba: server signing = mandatory).",
-                    reproduce=repro + [f"netexec smb {host.address}  (shows signing:False)"],
+                    target,
+                    problems,
+                    "SMB signing weaknesses",
+                    repro + [f"netexec smb {host.address}  (shows signing:False)"],
                     refs=[nsedoc("smb2-security-mode")],
                 )
             ]
+        match = re.search(r"message_signing:\s*(\w+)", smb1)
         if "required" in smb2 or (match and match.group(1) == "required"):
             return [
                 finding(
-                    "SMB-001",
+                    "SMB",
                     self.check_id,
                     "SMB signing not required",
                     Status.OK,
@@ -92,6 +138,7 @@ def _last_line(text: str) -> str:
 
 class SmbV1(ScriptCheck):
     check_id = "smb-v1"
+    prefix = "SMB"
     name = "SMBv1"
     scripts = ("smb-protocols",)
 
@@ -115,10 +162,10 @@ class SmbV1(ScriptCheck):
         if "SMBv1" in output or "NT LM 0.12" in output:
             return [
                 finding(
-                    "SMB-002",
+                    "SMB",
                     self.check_id,
                     "SMBv1 enabled",
-                    Status.ISSUE,
+                    Status.MEDIUM,
                     [target],
                     "SMBv1 lacks the protections of later versions and was the protocol used by "
                     "worms such as WannaCry.",
@@ -131,7 +178,7 @@ class SmbV1(ScriptCheck):
             ]
         return [
             finding(
-                "SMB-002",
+                "SMB",
                 self.check_id,
                 "SMBv1 enabled",
                 Status.OK,
@@ -213,6 +260,7 @@ class SmbNullGuest(DirectCheck):
     """One null and one guest attempt per host, share names only. No password guessing."""
 
     check_id = "smb-null-guest"
+    prefix = "SMB"
     name = "SMB null and guest session"
 
     def matches(self, port: Port) -> bool:
@@ -238,7 +286,7 @@ class SmbNullGuest(DirectCheck):
     async def _netexec(self, ctx: CheckContext, host: Host, port: Port, tool: str) -> list[Finding]:
         out: list[Finding] = []
         target = hp(host, port)
-        for label, user, fid in (("null", "", "SMB-003"), ("guest", "guest", "SMB-004")):
+        for label, user in (("null", ""), ("guest", "guest")):
             cmd = [tool, "smb", host.address, "-u", user, "-p", "", "--shares"]
             result = await ctx.run_tool(self.check_id, target, cmd)
             repro = [shlex.join(["netexec", "smb", host.address, "-u", user, "-p", "", "--shares"])]
@@ -251,15 +299,20 @@ class SmbNullGuest(DirectCheck):
             if authenticated is None:
                 out.append(self.not_assessed(host, [port], "could not parse netexec output"))
                 continue
+            readable = [
+                name
+                for name, perms in shares
+                if name.upper() != "IPC$" and ("READ" in perms or "WRITE" in perms)
+            ]
             out.append(
                 self._result(
                     label,
-                    fid,
                     target,
                     authenticated,
                     [f"{name} ({perms or 'no access'})" for name, perms in shares],
                     error,
                     repro,
+                    readable,
                 )
             )
         return out
@@ -270,10 +323,10 @@ class SmbNullGuest(DirectCheck):
         out: list[Finding] = []
         target = hp(host, port)
         attempts = (
-            ("null", [tool, "-N", "-L", f"//{host.address}", "-g"], "SMB-003"),
-            ("guest", [tool, "-L", f"//{host.address}", "-U", "guest%", "-g"], "SMB-004"),
+            ("null", [tool, "-N", "-L", f"//{host.address}", "-g"]),
+            ("guest", [tool, "-L", f"//{host.address}", "-U", "guest%", "-g"]),
         )
-        for label, cmd, fid in attempts:
+        for label, cmd in attempts:
             result = await ctx.run_tool(self.check_id, target, cmd)
             repro = [shlex.join(cmd).replace(tool, "smbclient", 1)]
             if result.timed_out or result.returncode is None:
@@ -286,30 +339,40 @@ class SmbNullGuest(DirectCheck):
             listed, shares, error = parse_smbclient(result.stdout + result.stderr)
             accepted = listed or "Anonymous login successful" in result.stdout
             out.append(
-                self._result(label, fid, target, accepted, shares if listed else [], error, repro)
+                self._result(label, target, accepted, shares if listed else [], error, repro, [])
             )
         return out
 
     def _result(
         self,
         label: str,
-        fid: str,
         target: str,
         authenticated: bool,
         shares: list[str],
         error: str | None,
         repro: list[str],
+        readable: list[str],
     ) -> Finding:
         title = f"SMB {label} session share listing"
         if authenticated and shares:
+            why = (
+                f"A {label} session can list shares without a password, which helps an attacker "
+                "map the host and find readable data."
+            )
+            level = Status.MEDIUM
+            if readable:
+                level = Status.HIGH
+                why += (
+                    f"\nRaised to HIGH because netexec reports READ or WRITE access on "
+                    f"{', '.join(readable)} for this session."
+                )
             return finding(
-                fid,
+                self.prefix,
                 self.check_id,
                 title,
-                Status.ISSUE,
+                level,
                 [target],
-                f"A {label} session can list shares without a password, which helps an attacker "
-                "map the host and find readable data.",
+                why,
                 observed=f"{target}: {', '.join(shares)}",
                 fix="Disable null and guest access (Windows: RestrictAnonymous and the Guest "
                 "account; Samba: restrict anonymous = 2, map to guest = never).",
@@ -317,17 +380,20 @@ class SmbNullGuest(DirectCheck):
             )
         if authenticated:
             return finding(
-                fid,
+                self.prefix,
                 self.check_id,
                 f"SMB {label} session accepted",
-                Status.OBSERVATION,
+                Status.LOW,
                 [target],
-                f"A {label} session was accepted but share listing was refused.",
+                f"A {label} session was accepted but share listing was refused. Other RPC "
+                "enumeration (users, groups) may still work over this session.",
                 observed=f"{target}: {error or 'share listing refused'}",
+                fix="Disable null and guest access (Windows: RestrictAnonymous and the Guest "
+                "account; Samba: restrict anonymous = 2, map to guest = never).",
                 reproduce=repro,
             )
         return finding(
-            fid,
+            self.prefix,
             self.check_id,
             title,
             Status.OK,

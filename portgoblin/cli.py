@@ -512,7 +512,7 @@ def _import_checks(
 
 def _not_assessed_checks(reason: str, hosts: list[str] | None = None) -> Finding:
     return Finding(
-        finding_id="NA-follow-up",
+        prefix="CHK",
         check="follow-up",
         title="Follow-up checks",
         status=Status.NOT_ASSESSED,

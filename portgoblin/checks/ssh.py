@@ -4,34 +4,113 @@ from __future__ import annotations
 
 import re
 
-from portgoblin.checks.base import ScriptCheck, ScriptResults, finding, hp, nmap_repro, nsedoc
+from portgoblin.checks.base import (
+    Problem,
+    ScriptCheck,
+    ScriptResults,
+    finding,
+    grouped_finding,
+    hp,
+    nmap_repro,
+    nsedoc,
+)
 from portgoblin.core.models import Finding, Host, Port, Status
 
 SECTION = re.compile(r"^\s*(\w+_algorithms):\s*\(\d+\)\s*$")
 
 # Only algorithms with a published reason to drop them. hmac-sha1 and umac-64 are still
-# in OpenSSH's defaults and are not flagged.
-WEAK = {
-    "server_host_key_algorithms": {
-        "ssh-dss": "DSA, removed from OpenSSH",
-        "ssh-rsa": "RSA with SHA-1 signatures (RFC 8332), disabled by default in OpenSSH 8.8+",
-    },
-}
-WEAK_KEX_PATTERNS = [
-    (re.compile(r"group1-"), "1024-bit group with SHA-1 (RFC 9142)"),
-    (re.compile(r"-sha1(-|@|$)"), "SHA-1 key exchange (RFC 9142)"),
-]
-WEAK_CIPHER_PATTERNS = [
-    (re.compile(r"-cbc(@|$)"), "CBC mode"),
-    (re.compile(r"^3des"), "3DES"),
-    (re.compile(r"^arcfour"), "RC4 (RFC 8758)"),
-    (re.compile(r"^(blowfish|cast128|des)"), "64-bit block cipher"),
-    (re.compile(r"^none$"), "no encryption"),
-]
-WEAK_MAC_PATTERNS = [
-    (re.compile(r"md5"), "MD5"),
-    (re.compile(r"-96(@|$)"), "truncated 96-bit MAC"),
-    (re.compile(r"^none$"), "no integrity"),
+# in OpenSSH's defaults and are not flagged. Each category is one problem with its own level;
+# an algorithm counts in the first category that matches it.
+CATEGORIES: list[tuple[str, re.Pattern, Status, str, str, str]] = [
+    # (section, pattern, level, title, why, sshd_config option)
+    (
+        "encryption_algorithms",
+        re.compile(r"^none$"),
+        Status.HIGH,
+        "SSH none cipher offered",
+        "The session can be sent with no encryption at all.",
+        "Ciphers",
+    ),
+    (
+        "mac_algorithms",
+        re.compile(r"^none$"),
+        Status.HIGH,
+        "SSH none MAC offered",
+        "The session can be sent with no integrity protection.",
+        "MACs",
+    ),
+    (
+        "encryption_algorithms",
+        re.compile(r"^arcfour"),
+        Status.MEDIUM,
+        "SSH RC4 ciphers offered",
+        "RC4 has known keystream biases and is deprecated for SSH (RFC 8758).",
+        "Ciphers",
+    ),
+    (
+        "kex_algorithms",
+        re.compile(r"group1-"),
+        Status.MEDIUM,
+        "SSH 1024-bit group key exchange offered",
+        "A 1024-bit Diffie-Hellman group with SHA-1 is below current minimums (RFC 9142).",
+        "KexAlgorithms",
+    ),
+    (
+        "encryption_algorithms",
+        re.compile(r"^(3des|blowfish|cast128|des)"),
+        Status.LOW,
+        "SSH 64-bit block ciphers offered",
+        "64-bit block ciphers weaken over long sessions (birthday attacks such as SWEET32).",
+        "Ciphers",
+    ),
+    (
+        "encryption_algorithms",
+        re.compile(r"-cbc(@|$)"),
+        Status.LOW,
+        "SSH CBC mode ciphers offered",
+        "CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.",
+        "Ciphers",
+    ),
+    (
+        "kex_algorithms",
+        re.compile(r"-sha1(-|@|$)"),
+        Status.LOW,
+        "SSH SHA-1 key exchange offered",
+        "Key exchange using SHA-1 is deprecated (RFC 9142).",
+        "KexAlgorithms",
+    ),
+    (
+        "mac_algorithms",
+        re.compile(r"md5"),
+        Status.LOW,
+        "SSH MD5 MACs offered",
+        "MD5 is a broken hash and should not protect session integrity.",
+        "MACs",
+    ),
+    (
+        "mac_algorithms",
+        re.compile(r"-96(@|$)"),
+        Status.LOW,
+        "SSH 96-bit MACs offered",
+        "Truncated 96-bit MACs give less integrity protection.",
+        "MACs",
+    ),
+    (
+        "server_host_key_algorithms",
+        re.compile(r"^ssh-dss$"),
+        Status.LOW,
+        "SSH DSA host key offered",
+        "DSA host keys are weak and removed from OpenSSH.",
+        "HostKeyAlgorithms",
+    ),
+    (
+        "server_host_key_algorithms",
+        re.compile(r"^ssh-rsa$"),
+        Status.LOW,
+        "SSH RSA SHA-1 host key signature offered",
+        "ssh-rsa signs with SHA-1 (RFC 8332) and is disabled by default since OpenSSH 8.8.",
+        "HostKeyAlgorithms",
+    ),
 ]
 
 
@@ -48,27 +127,33 @@ def parse_algorithms(output: str) -> dict[str, list[str]]:
     return sections
 
 
-def weak_algorithms(sections: dict[str, list[str]]) -> list[str]:
-    found = []
+def weak_algorithms(sections: dict[str, list[str]]) -> list[Problem]:
+    """One problem per weak category, listing the algorithms that fall in it."""
+    found: dict[str, list[str]] = {}
     for section, names in sections.items():
         for name in names:
-            reason = WEAK.get(section, {}).get(name)
-            patterns = {
-                "kex_algorithms": WEAK_KEX_PATTERNS,
-                "encryption_algorithms": WEAK_CIPHER_PATTERNS,
-                "mac_algorithms": WEAK_MAC_PATTERNS,
-            }.get(section, [])
-            for pattern, why in patterns:
-                if pattern.search(name):
-                    reason = why
+            for cat_section, pattern, _level, title, _why, _option in CATEGORIES:
+                if cat_section == section and pattern.search(name):
+                    found.setdefault(title, []).append(name)
                     break
-            if reason:
-                found.append(f"{name} ({reason})")
-    return found
+    problems = []
+    for _section, _pattern, level, title, why, option in CATEGORIES:
+        if title in found:
+            problems.append(
+                Problem(
+                    level,
+                    title,
+                    ", ".join(found[title]),
+                    why,
+                    f"Remove them from {option} in sshd_config, then restart sshd.",
+                )
+            )
+    return problems
 
 
 class SshAlgorithms(ScriptCheck):
     check_id = "ssh-algorithms"
+    prefix = "SSH"
     name = "SSH algorithms"
     scripts = ("ssh2-enum-algos",)
 
@@ -92,19 +177,13 @@ class SshAlgorithms(ScriptCheck):
             repro = [nmap_repro(host, [port], self.scripts)]
             if weak:
                 out.append(
-                    finding(
-                        "SSH-001",
+                    grouped_finding(
+                        self.prefix,
                         self.check_id,
+                        target,
+                        weak,
                         "Weak SSH algorithms offered",
-                        Status.ISSUE,
-                        [target],
-                        "Clients that prefer or are limited to these algorithms get weaker "
-                        "protection for the session.",
-                        observed=f"{target}: {', '.join(weak)}",
-                        fix="Remove these from KexAlgorithms, HostKeyAlgorithms, Ciphers and MACs "
-                        "in sshd_config, then restart sshd.",
-                        reproduce=repro
-                        + [f"ssh -vv {host.address} -p {port.portid}  (shows offers)"],
+                        repro + [f"ssh -vv {host.address} -p {port.portid}  (shows offers)"],
                         refs=[
                             nsedoc("ssh2-enum-algos"),
                             "https://www.rfc-editor.org/rfc/rfc9142",
@@ -115,7 +194,7 @@ class SshAlgorithms(ScriptCheck):
             else:
                 out.append(
                     finding(
-                        "SSH-001",
+                        self.prefix,
                         self.check_id,
                         "Weak SSH algorithms offered",
                         Status.OK,
