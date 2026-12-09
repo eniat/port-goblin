@@ -14,6 +14,7 @@ from rich.console import Console
 from rich.markup import escape
 
 from portgoblin import TAGLINE, __version__
+from portgoblin.analysis.external import external_findings
 from portgoblin.analysis.versions import IntelResult, Sources, VersionIntel
 from portgoblin.core import preflight
 from portgoblin.core.config import (
@@ -171,7 +172,9 @@ def load_script_db() -> dict[str, set[str]]:
     return parse_script_db(path.read_text(encoding="utf-8", errors="replace"))
 
 
-def make_followups(config: Config, workdir: Path, reporter, is_root: bool) -> FollowUps:
+def make_followups(
+    config: Config, workdir: Path, reporter, is_root: bool, max_rate: int | None = None
+) -> FollowUps:
     return FollowUps(
         config,
         NmapRunner(config.scan.interrupt_grace_seconds),
@@ -179,6 +182,7 @@ def make_followups(config: Config, workdir: Path, reporter, is_root: bool) -> Fo
         load_script_db(),
         FollowUpContext(config, is_root),
         reporter,
+        max_rate=max_rate,
     )
 
 
@@ -191,6 +195,8 @@ def _scan_report(
 ) -> Report:
     state = engine.state
     findings = (followups.findings if followups else []) + (intel.findings if intel else [])
+    if state.options.mode is Mode.EXTERNAL:
+        findings += external_findings(result)
     return Report(
         source="scan",
         mode=state.options.mode.value,
@@ -198,6 +204,9 @@ def _scan_report(
         targets=state.target_specs,
         host_count=state.host_count,
         excluded_count=state.excluded_count,
+        scope_ips=state.scope_ips,
+        excluded_ips=state.excluded_ips,
+        max_rate=state.options.max_rate,
         scan=result,
         hostnames=state.hostnames,
         findings=findings,
@@ -233,7 +242,11 @@ def _execute(console: Console, engine: Engine, save: Path | None, verbose: bool)
             result = asyncio.run(engine.run())
             if engine.state.options.checks:
                 followups = make_followups(
-                    engine.config, engine.workdir / "checks", reporter, preflight.is_root()
+                    engine.config,
+                    engine.workdir / "checks",
+                    reporter,
+                    preflight.is_root(),
+                    engine.state.options.max_rate,
                 )
                 asyncio.run(followups.run(result))
             if engine.state.options.intel:
@@ -282,8 +295,12 @@ def scan(
     exclude_file: Path | None = typer.Option(
         None, "--exclude-file", metavar="FILE", help="File of targets to exclude."
     ),
-    internal: bool = typer.Option(False, "--internal", help="Internal test (host discovery)."),
-    external: bool = typer.Option(False, "--external", help="External test (-Pn, no discovery)."),
+    internal: bool = typer.Option(
+        False, "--internal", help="Internal test: host discovery first, no exposure findings."
+    ),
+    external: bool = typer.Option(
+        False, "--external", help="External test, the default: -Pn, no host discovery."
+    ),
     tcp_only: bool = typer.Option(False, "--tcp-only", help="Skip the UDP scan."),
     udp_only: bool = typer.Option(False, "--udp-only", help="Skip the TCP scans."),
     top_udp: int | None = typer.Option(
@@ -299,7 +316,14 @@ def scan(
         "--rate",
         min=1,
         metavar="PPS",
-        help="nmap --min-rate for the full TCP scan (default 300 internal, 100 external).",
+        help="nmap --min-rate for the full TCP scan (default 100 external, 300 internal).",
+    ),
+    max_rate: int | None = typer.Option(
+        None,
+        "--max-rate",
+        min=1,
+        metavar="PPS",
+        help="nmap --max-rate cap on every nmap call, for rules of engagement.",
     ),
     no_checks: bool = typer.Option(False, "--no-checks", help="Skip follow-up checks."),
     no_intel: bool = typer.Option(
@@ -320,8 +344,8 @@ def scan(
 ) -> None:
     """Scan targets: discovery, all TCP ports, service detection and top UDP ports."""
     console = terminal.make_console(no_color)
-    if internal == external:
-        raise _fail(console, "Choose exactly one of --internal or --external.", 2)
+    if internal and external:
+        raise _fail(console, "Choose one of --internal or --external (external is the default).", 2)
     if tcp_only and udp_only:
         raise _fail(console, "--tcp-only and --udp-only cannot be used together.", 2)
     if not preflight.is_root():
@@ -343,7 +367,11 @@ def scan(
     mode = Mode.INTERNAL if internal else Mode.EXTERNAL
     options = ScanOptions(
         mode=mode,
-        rate=rate or (config.rates.internal if internal else config.rates.external),
+        rate=min(
+            rate or (config.rates.internal if internal else config.rates.external),
+            max_rate or 1_000_000,
+        ),
+        max_rate=max_rate,
         top_udp=top_udp or config.scan.top_udp,
         tcp=not udp_only,
         udp=not tcp_only,
@@ -353,7 +381,14 @@ def scan(
         stats_every=config.scan.stats_every,
     )
     tools = preflight.detect_tools()
-    plan = preflight.build_plan(target_set, options, tools, config.scan.udp_parallel)
+    plan = preflight.build_plan(
+        target_set,
+        options,
+        tools,
+        config.scan.udp_parallel,
+        preflight.reverse_names if mode is Mode.EXTERNAL else None,
+    )
+    plan.source = preflight.source_address(target_set.ips[0])
     checks = "No (--no-checks)" if no_checks else "Yes (read-only, one attempt per service)"
     terminal.art_banner(console)
     terminal.render_preflight(
@@ -423,6 +458,16 @@ def import_(
     save: Path | None = typer.Option(
         None, "--save", metavar="FILE", help="Also write the output as plain text."
     ),
+    internal: bool = typer.Option(
+        False, "--internal", help="The scan was internal: no exposure or provider findings."
+    ),
+    max_rate: int | None = typer.Option(
+        None,
+        "--max-rate",
+        min=1,
+        metavar="PPS",
+        help="nmap --max-rate cap on follow-up checks.",
+    ),
     yes: bool = typer.Option(
         False, "--yes", "-y", help="Skip the Proceed? prompt before follow-up checks."
     ),
@@ -442,7 +487,7 @@ def import_(
     followups: FollowUps | None = None
     intel: IntelResult | None = None
     if not no_checks:
-        followups = _import_checks(console, result, yes, findings)
+        followups = _import_checks(console, result, yes, findings, max_rate)
     if not no_intel and not (followups and followups.interrupted):
         config, _ = _load_config(console)
         try:
@@ -452,8 +497,12 @@ def import_(
             console.print("\n[yellow]Version intelligence interrupted.[/yellow]")
         if intel:
             findings += intel.findings
+    if not internal:
+        findings += external_findings(result)
     report = Report(
         source="import",
+        mode=(Mode.INTERNAL if internal else Mode.EXTERNAL).value,
+        max_rate=max_rate,
         imported_files=[str(f) for f in files],
         scan=result,
         findings=findings + (followups.findings if followups else []),
@@ -470,12 +519,16 @@ def import_(
 
 
 def _import_checks(
-    console: Console, result: ScanResult, yes: bool, findings: list[Finding]
+    console: Console,
+    result: ScanResult,
+    yes: bool,
+    findings: list[Finding],
+    max_rate: int | None = None,
 ) -> FollowUps | None:
     """Follow-up checks for imported hosts, after a prompt: they send traffic."""
     config, _ = _load_config(console)
     workdir = data_dir() / "imports" / new_run_id()
-    followups = make_followups(config, workdir, None, preflight.is_root())
+    followups = make_followups(config, workdir, None, preflight.is_root(), max_rate)
     plan = followups.plan(result)
     if not plan:
         console.print("No imported service matches a follow-up check.")

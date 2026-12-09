@@ -33,6 +33,17 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 HTTP_BODY_LIMIT = 256 * 1024
 
 
+def keep_scripts(host: Host, found: Port) -> None:
+    """Copy follow-up script output onto the scanned port, so the report can use it (for
+    example certificate and host key fingerprints for shared infrastructure)."""
+    port = host.port(found.protocol, found.portid)
+    if port is None:
+        return
+    for script in found.scripts:
+        port.scripts = [s for s in port.scripts if s.script_id != script.script_id]
+        port.scripts.append(script)
+
+
 def strip_ansi(text: str) -> str:
     return ANSI_RE.sub("", text)
 
@@ -181,8 +192,10 @@ class FollowUps:
         context: FollowUpContext,
         reporter: Reporter | None = None,
         checks: list[BaseCheck] | None = None,
+        max_rate: int | None = None,
     ) -> None:
         self.config = config
+        self.max_rate = max_rate
         self.runner = runner
         self.workdir = workdir
         self.script_db = script_db
@@ -248,13 +261,17 @@ class FollowUps:
         missing: dict[str, set[int]] = {}
         args: list[str] = []
         for check, ports in group:
+            fresh = check.fresh_scripts(host)
             for script in check.scripts:
-                if self._already_ran(script, ports, host):
+                if script not in fresh and self._already_ran(script, ports, host):
                     results.ran.add(script)
                 else:
                     missing.setdefault(script, set()).update(p.portid for p in ports)
-            if check.script_args and check.script_args not in args:
-                args.append(check.script_args)
+                    for port in ports:
+                        results.ports.get(port.key, {}).pop(script, None)
+            check_args = check.host_args(host)
+            if check_args and check_args not in args:
+                args.append(check_args)
 
         reused = sorted(results.ran)
         if reused:
@@ -309,6 +326,7 @@ class FollowUps:
                 self.config,
                 self.script_db,
                 ",".join(args) or None,
+                self.max_rate,
             )
         except ScriptNotAllowedError as exc:
             return str(exc)
@@ -348,6 +366,7 @@ class FollowUps:
                 for script in port.scripts:
                     slot[script.script_id] = script.output
                     with_output.append(f"{script.script_id} on {port.portid}")
+                keep_scripts(host, port)
             for script in found.scripts:
                 results.host[script.script_id] = script.output
                 with_output.append(script.script_id)

@@ -147,6 +147,7 @@ def group_services(
     """
     hostnames = hostnames or {}
     groups: dict[str, list[tuple[tuple, str]]] = {}
+    urls: dict[str, list[str]] = {}  # a hostname URL served from several addresses
     for host in sorted(result.hosts.values(), key=lambda h: ip_sort_key(h.address)):
         label = display_host(host, hostnames)
         for port in sorted(host.ports, key=lambda p: (p.protocol, p.portid)):
@@ -155,11 +156,19 @@ def group_services(
             group = classify(port)
             if group == "Web":
                 entry = web_url(label, port)
+                urls.setdefault(entry, []).append(host.address)
+                if len(urls[entry]) > 1:
+                    continue
             else:
                 suffix = "/udp" if port.protocol == "udp" else ""
                 entry = f"{host.address}:{port.portid}{suffix}"
             sort_key = (ip_sort_key(host.address), port.protocol, port.portid)
             groups.setdefault(group, []).append((sort_key, entry))
+    for name, entries in groups.items():
+        groups[name] = [
+            (key, f"{entry}  ({', '.join(urls[entry])})" if len(urls.get(entry, [])) > 1 else entry)
+            for key, entry in entries
+        ]
     ordered = sorted(groups, key=_group_order)
     return [ServiceGroup(name, [entry for _, entry in sorted(groups[name])]) for name in ordered]
 

@@ -126,7 +126,8 @@ def parse_ciphers(output: str) -> tuple[list[str], str | None, list[str]]:
             continue
         if in_warnings:
             if line.startswith("      ") and line.strip():
-                warnings.append(line.strip())
+                if line.strip() not in warnings:
+                    warnings.append(line.strip())
             else:
                 in_warnings = False
     return protocols, least.group(1) if least else None, warnings
@@ -179,6 +180,9 @@ def cipher_problems(output: str) -> tuple[list[Problem], str | None]:
             continue
         for pattern, level, title, why in WARNINGS:
             if pattern.search(warning):
+                # nmap repeats a warning under every protocol that offers the suites.
+                if any(p.title == title for p in problems):
+                    break
                 named = suites_named(output, title)
                 detail = f"{_listed(named)} (nmap: {warning})" if named else f"nmap: {warning}"
                 problems.append(Problem(level, title, detail, why, CIPHER_FIX))
@@ -202,6 +206,11 @@ def cipher_problems(output: str) -> tuple[list[Problem], str | None]:
             )
         )
     return problems, least
+
+
+def sni_name(host: Host) -> str | None:
+    """The scope hostname to send as SNI, when the tester gave the host as a hostname."""
+    return host.user_hostnames[0] if host.user_hostnames else None
 
 
 def parse_cert(output: str) -> dict[str, str]:
@@ -242,6 +251,14 @@ class TlsCheck(ScriptCheck):
     def matches(self, port: Port) -> bool:
         return tls_port(port)
 
+    def host_args(self, host: Host) -> str | None:
+        name = sni_name(host)
+        return f"tls.servername={name}" if name else None
+
+    def fresh_scripts(self, host: Host) -> tuple[str, ...]:
+        # The scan connected by IP, so its ssl-cert output may be the default certificate.
+        return self.scripts if sni_name(host) else ()
+
     def evaluate(self, host: Host, ports: list[Port], results: ScriptResults) -> list[Finding]:
         now = self.now or datetime.now(UTC)
         out: list[Finding] = []
@@ -259,7 +276,7 @@ class TlsCheck(ScriptCheck):
 
     def _ciphers(self, host: Host, port: Port, target: str, output: str) -> list[Finding]:
         protocols, least, _warnings = parse_ciphers(output)
-        repro = [nmap_repro(host, [port], ("ssl-enum-ciphers",))]
+        repro = [nmap_repro(host, [port], ("ssl-enum-ciphers",), args=self.host_args(host))]
         out = []
         legacy = [
             Problem(level, title, f"{name} accepted", why, "Offer TLS 1.2 and 1.3 only.")
@@ -315,7 +332,7 @@ class TlsCheck(ScriptCheck):
         self, host: Host, port: Port, target: str, output: str, now: datetime
     ) -> list[Finding]:
         fields = parse_cert(output)
-        repro = [nmap_repro(host, [port], ("ssl-cert",))]
+        repro = [nmap_repro(host, [port], ("ssl-cert",), args=self.host_args(host))]
         out = []
         not_after = _parse_time(fields.get("Not valid after", ""))
         if not_after and not_after < now:

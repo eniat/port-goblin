@@ -22,6 +22,7 @@ from portgoblin.core.nmap_runner import RunResult
 SCRIPT_DB = {
     "ftp-anon": {"default", "auth", "safe"},
     "ssh2-enum-algos": {"safe", "discovery"},
+    "ssh-hostkey": {"default", "safe", "discovery"},
     "snmp-sysdescr": {"default", "discovery", "safe"},
     "snmp-info": {"default", "version", "safe"},
 }
@@ -106,7 +107,7 @@ def test_scripts_for_a_host_are_batched_into_one_nmap_call(tmp_path):
     asyncio.run(fu.run(scan(default_scripts=False)))
     assert len(runner.calls) == 1
     cmd = runner.calls[0]
-    assert cmd[cmd.index("--script") + 1] == "ftp-anon,ssh2-enum-algos"
+    assert cmd[cmd.index("--script") + 1] == "ftp-anon,ssh-hostkey,ssh2-enum-algos"
     assert cmd[cmd.index("-p") + 1] == "21,22"
 
 

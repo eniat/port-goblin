@@ -232,11 +232,13 @@ def report():
         status_reason="syn-ack",
         ports=[Port(protocol="tcp", portid=445, state="open")],
     )
+    # Only one host has open ports, so the report keeps the single host layout (the
+    # multi-host layout is tested in test_estate.py).
     host_b = Host(
         address="10.0.0.2",
         status="up",
         status_reason="syn-ack",
-        ports=[Port(protocol="tcp", portid=22, state="open")],
+        ports=[Port(protocol="tcp", portid=22, state="closed")],
     )
     findings = [
         make("SMB", "SMB signing not required", Status.MEDIUM, ["10.0.0.1:445"]),

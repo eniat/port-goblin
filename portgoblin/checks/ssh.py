@@ -1,4 +1,5 @@
-"""SSH: weak algorithms offered (ssh2-enum-algos)."""
+"""SSH: weak algorithms offered (ssh2-enum-algos). Host keys (ssh-hostkey) are collected in the
+same nmap call so the report can spot hosts that share a key."""
 
 from __future__ import annotations
 
@@ -155,7 +156,7 @@ class SshAlgorithms(ScriptCheck):
     check_id = "ssh-algorithms"
     prefix = "SSH"
     name = "SSH algorithms"
-    scripts = ("ssh2-enum-algos",)
+    scripts = ("ssh2-enum-algos", "ssh-hostkey")
 
     def matches(self, port: Port) -> bool:
         return bool(port.service and port.service.name == "ssh")
@@ -174,7 +175,7 @@ class SshAlgorithms(ScriptCheck):
                 out.append(self.not_assessed(host, [port], "could not parse nmap output"))
                 continue
             weak = weak_algorithms(sections)
-            repro = [nmap_repro(host, [port], self.scripts)]
+            repro = [nmap_repro(host, [port], ("ssh2-enum-algos",))]
             if weak:
                 out.append(
                     grouped_finding(

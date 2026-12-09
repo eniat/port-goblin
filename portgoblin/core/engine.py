@@ -60,6 +60,7 @@ class ScanOptions(BaseModel):
     checks: bool = True
     intel: bool = True
     stats_every: str = "30s"
+    max_rate: int | None = None  # nmap --max-rate on every phase and follow-up check
 
     def phases(self) -> list[str]:
         phases = []
@@ -90,6 +91,8 @@ class RunState(BaseModel):
     host_count: int
     excluded_count: int
     hostnames: dict[str, list[str]] = Field(default_factory=dict)
+    scope_ips: list[str] = Field(default_factory=list)
+    excluded_ips: list[str] = Field(default_factory=list)
     chunks: list[ChunkState]
     elapsed_seconds: float = 0.0
     error: str | None = None
@@ -226,6 +229,8 @@ class Engine:
             host_count=target_set.host_count,
             excluded_count=target_set.excluded_count,
             hostnames=target_set.hostnames,
+            scope_ips=list(target_set.ips),
+            excluded_ips=list(target_set.excluded_ips),
             chunks=chunk_states,
             save_path=save_path,
             keep_raw=keep_raw,
@@ -309,6 +314,7 @@ class Engine:
                     cdir / "discovery",
                     self.exclude_file,
                     self.state.options.stats_every,
+                    self.state.options.max_rate,
                 ),
             )
             live = self._live_from_discovery(cdir / "discovery.xml")
@@ -334,6 +340,7 @@ class Engine:
                         self.state.options.rate,
                         self.exclude_file,
                         self.state.options.stats_every,
+                        self.state.options.max_rate,
                     ),
                 )
             if chunk.phases["tcp_svc"] is not PhaseStatus.SKIPPED:
@@ -351,6 +358,7 @@ class Engine:
                         self.state.options.top_udp,
                         self.exclude_file,
                         self.state.options.stats_every,
+                        self.state.options.max_rate,
                     ),
                 )
 
@@ -448,7 +456,12 @@ class Engine:
                 continue
             self._remove_outputs(out_base)
             cmd = nr.tcp_svc_cmd(
-                host.address, ports, out_base, self.exclude_file, self.state.options.stats_every
+                host.address,
+                ports,
+                out_base,
+                self.exclude_file,
+                self.state.options.stats_every,
+                self.state.options.max_rate,
             )
             result = await self._execute(
                 self._key(chunk, "tcp_svc", host.address),
@@ -477,7 +490,9 @@ class Engine:
 
     def collect(self, tolerant: bool = False) -> ScanResult:
         """Parse and merge every output file. tolerant=True for interrupted runs."""
-        return parse_many(self.output_files(), tolerant=tolerant)
+        result = parse_many(self.output_files(), tolerant=tolerant)
+        result.apply_hostnames(self.state.hostnames)
+        return result
 
     def keep_raw_files(self, destination: Path) -> list[Path]:
         destination.mkdir(parents=True, exist_ok=True)

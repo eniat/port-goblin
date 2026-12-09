@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import ipaddress
 import time
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from rich.table import Table
 from rich.text import Text
 
 from portgoblin import TAGLINE, __version__
+from portgoblin.analysis.estate import is_multi_host
 from portgoblin.analysis.quick_wins import Sections, host_counts, sections
 from portgoblin.analysis.services import group_services, open_filtered_udp
 from portgoblin.analysis.versions import LABEL
@@ -146,8 +148,21 @@ def render_preflight(
         table.add_row("Excluded", escape(", ".join(t.spec for t in ts.exclusions)))
     excluded = f", {ts.excluded_count} excluded" if ts.excluded_count else ""
     table.add_row("Hosts", f"{ts.host_count} after exclusions{excluded}")
-    table.add_row("Mode", plan.options.mode.value.capitalize())
+    mode = plan.options.mode.value
+    table.add_row(
+        "Mode",
+        (
+            "External (the default; --internal for internal networks)"
+            if mode == "external"
+            else "Internal"
+        ),
+    )
     table.add_row("Timing", timing_label(plan.options))
+    if plan.source:
+        source = plan.source
+        if mode == "external" and not ipaddress.IPv4Address(source).is_global:
+            source += " (behind NAT: the client sees this machine's public address)"
+        table.add_row("Source address", source)
     phases = []
     if plan.options.mode.value == "internal":
         phases.append("1 host discovery")
@@ -297,7 +312,12 @@ def _port_list(ports: list[int]) -> str:
     return shown
 
 
-def _summary(console: Console, report: Report, parts: Sections) -> None:
+def _summary(
+    console: Console,
+    report: Report,
+    counts: dict[Status, int],
+    live_label: str | None = None,
+) -> None:
     scan = report.scan
     table = _kv_table()
     if report.source == "scan":
@@ -310,7 +330,7 @@ def _summary(console: Console, report: Report, parts: Sections) -> None:
         if scan.nmap_versions:
             table.add_row("nmap", ", ".join(scan.nmap_versions))
     live = len(scan.live_hosts())
-    live_parts = [plural(live, "host")]
+    live_parts = [live_label or plural(live, "host")]
     if report.tcp_scanned:
         live_parts.append(f"{scan.count_ports('tcp', 'open')} TCP open")
     if report.udp_scanned:
@@ -321,7 +341,9 @@ def _summary(console: Console, report: Report, parts: Sections) -> None:
         table.add_row("Duration", format_duration(report.duration_seconds))
     if report.checks_run or report.intel_run:
         shown = [status for status in ORDER if status is not Status.OK]
-        table.add_row("Results", counts_text(parts.counts(), include_zero=True, only=tuple(shown)))
+        table.add_row("Results", counts_text(counts, include_zero=True, only=tuple(shown)))
+    if report.max_rate:
+        table.add_row("Max rate", f"{report.max_rate} packets per second (--max-rate)")
     if report.interrupted:
         table.add_row("Status", "[yellow]Interrupted: results so far[/yellow]")
     console.print(Panel(table, box=box.ROUNDED, border_style="green4"))
@@ -701,9 +723,14 @@ def _check_log(console: Console, report: Report) -> None:
 
 
 def render_report(console: Console, report: Report, verbose: bool = False) -> None:
+    if is_multi_host(report):
+        from portgoblin.output.estate import render_estate
+
+        render_estate(console, report, verbose)
+        return
     parts = sections(report.findings)
     banner(console)
-    _summary(console, report, parts)
+    _summary(console, report, parts.counts())
     if report.checks_run or report.intel_run:
         _quick_wins(console, parts, verbose)
     _observations(console, parts, verbose)

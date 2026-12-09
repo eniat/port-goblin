@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 from pathlib import Path
 from xml.etree.ElementTree import Element
@@ -25,14 +27,53 @@ def _int(value: str | None) -> int | None:
         return None
 
 
+def _cert_fingerprint(el: Element) -> list[str]:
+    """SHA-256 of the certificate, from the PEM nmap puts in ssl-cert's XML."""
+    pem = next((e.text for e in el.iter("elem") if e.get("key") == "pem" and e.text), None)
+    if not pem:
+        return []
+    body = "".join(line for line in pem.strip().splitlines() if "-----" not in line)
+    try:
+        der = base64.b64decode(body, validate=False)
+    except ValueError:
+        return []
+    digest = hashlib.sha256(der).hexdigest().upper()
+    return ["SHA256:" + ":".join(digest[i : i + 2] for i in range(0, len(digest), 2))]
+
+
+def _host_key_fingerprints(el: Element) -> list[str]:
+    """OpenSSH style SHA256 fingerprints from ssh-hostkey's XML, for example
+    "ED25519 SHA256:abc..."."""
+    found = []
+    for table in el.findall("table"):
+        elems = {e.get("key"): (e.text or "") for e in table.findall("elem")}
+        key, kind = elems.get("key"), elems.get("type", "")
+        if not key:
+            continue
+        try:
+            blob = base64.b64decode(key, validate=False)
+        except ValueError:
+            continue
+        digest = base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip("=")
+        label = kind.removeprefix("ssh-").removeprefix("ecdsa-sha2-").upper() or "KEY"
+        found.append(f"{label} SHA256:{digest}")
+    return found
+
+
+def _script(el: Element) -> Script:
+    script_id = el.get("id", "")
+    fingerprints: list[str] = []
+    if script_id == "ssl-cert":
+        fingerprints = _cert_fingerprint(el)
+    elif script_id == "ssh-hostkey":
+        fingerprints = _host_key_fingerprints(el)
+    return Script(script_id=script_id, output=el.get("output", ""), fingerprints=fingerprints)
+
+
 def _scripts(parent: Element | None) -> list[Script]:
     if parent is None:
         return []
-    return [
-        Script(script_id=el.get("id", ""), output=el.get("output", ""))
-        for el in parent.findall("script")
-        if el.get("id")
-    ]
+    return [_script(el) for el in parent.findall("script") if el.get("id")]
 
 
 def _service(el: Element | None) -> Service | None:

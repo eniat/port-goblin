@@ -139,6 +139,14 @@ class ScriptCheck(BaseCheck):
     scripts: ClassVar[tuple[str, ...]] = ()
     script_args: ClassVar[str | None] = None
 
+    def host_args(self, host: Host) -> str | None:
+        """Script arguments for this host. Defaults to script_args."""
+        return self.script_args
+
+    def fresh_scripts(self, host: Host) -> tuple[str, ...]:
+        """Scripts whose output from the scan must not be reused for this host."""
+        return ()
+
     def evaluate(self, host: Host, ports: list[Port], results: ScriptResults) -> list[Finding]:
         raise NotImplementedError
 

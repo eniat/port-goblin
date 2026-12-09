@@ -8,6 +8,7 @@ import socket
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from portgoblin.core.models import ip_sort_key
 
@@ -38,6 +39,7 @@ class TargetSet:
     ips: list[str]
     excluded_count: int
     hostnames: dict[str, list[str]] = field(default_factory=dict)
+    excluded_ips: list[str] = field(default_factory=list)
 
     @property
     def host_count(self) -> int:
@@ -67,6 +69,13 @@ def parse_target(spec: str, max_hosts: int, resolver: Resolver = resolve_hostnam
     spec = spec.strip()
     if not spec:
         raise TargetError("Empty target")
+    if "://" in spec:
+        # Scope lists often come as URLs: keep the host, drop scheme, port and path.
+        host = urlsplit(spec).hostname
+        if not host:
+            raise TargetError(f"Could not parse target: {spec}")
+        parsed = parse_target(host, max_hosts, resolver)
+        return ParsedTarget(spec, parsed.ips, parsed.hostname)
     if ":" in spec:
         raise TargetError(f"IPv6 targets are not supported in this version: {spec}")
 
@@ -171,6 +180,7 @@ def build_target_set(
         ips=final,
         excluded_count=len(included & excluded),
         hostnames=hostnames,
+        excluded_ips=sorted(included & excluded, key=ip_sort_key),
     )
 
 

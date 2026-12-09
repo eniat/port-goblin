@@ -61,8 +61,9 @@ def parse_progress(line: str) -> Progress | None:
     return Progress(match.group("task"), float(match.group("pct")), match.group("remaining"))
 
 
-def _common(out_base: Path, stats_every: str) -> list[str]:
-    return ["--stats-every", stats_every, "-oA", str(out_base)]
+def _common(out_base: Path, stats_every: str, max_rate: int | None = None) -> list[str]:
+    cap = ["--max-rate", str(max_rate)] if max_rate else []
+    return [*cap, "--stats-every", stats_every, "-oA", str(out_base)]
 
 
 def _excludes(exclude_file: Path | None) -> list[str]:
@@ -70,13 +71,17 @@ def _excludes(exclude_file: Path | None) -> list[str]:
 
 
 def discovery_cmd(
-    targets_file: Path, out_base: Path, exclude_file: Path | None, stats_every: str
+    targets_file: Path,
+    out_base: Path,
+    exclude_file: Path | None,
+    stats_every: str,
+    max_rate: int | None = None,
 ) -> list[str]:
     return [
         "nmap",
         *DISCOVERY_PROBES,
         "-T3",
-        *_common(out_base, stats_every),
+        *_common(out_base, stats_every, max_rate),
         *_excludes(exclude_file),
         "-iL",
         str(targets_file),
@@ -89,6 +94,7 @@ def tcp_all_cmd(
     rate: int,
     exclude_file: Path | None,
     stats_every: str,
+    max_rate: int | None = None,
 ) -> list[str]:
     return [
         "nmap",
@@ -100,7 +106,7 @@ def tcp_all_cmd(
         str(rate),
         "--max-retries",
         "2",
-        *_common(out_base, stats_every),
+        *_common(out_base, stats_every, max_rate),
         *_excludes(exclude_file),
         "-iL",
         str(targets_file),
@@ -113,6 +119,7 @@ def tcp_svc_cmd(
     out_base: Path,
     exclude_file: Path | None,
     stats_every: str,
+    max_rate: int | None = None,
 ) -> list[str]:
     if not ports:
         raise ValueError("tcp_svc_cmd needs at least one port")
@@ -126,7 +133,7 @@ def tcp_svc_cmd(
         "-p",
         ",".join(str(p) for p in sorted(ports)),
         "-T3",
-        *_common(out_base, stats_every),
+        *_common(out_base, stats_every, max_rate),
         *_excludes(exclude_file),
         host,
     ]
@@ -138,6 +145,7 @@ def udp_cmd(
     top_udp: int,
     exclude_file: Path | None,
     stats_every: str,
+    max_rate: int | None = None,
 ) -> list[str]:
     # No --min-rate on UDP: it causes ports to be missed.
     return [
@@ -152,7 +160,7 @@ def udp_cmd(
         "-T3",
         "--max-retries",
         "1",
-        *_common(out_base, stats_every),
+        *_common(out_base, stats_every, max_rate),
         *_excludes(exclude_file),
         "-iL",
         str(targets_file),
@@ -218,6 +226,7 @@ def script_cmd(
     config: Config,
     script_db: dict[str, set[str]],
     script_args: str | None = None,
+    max_rate: int | None = None,
 ) -> list[str]:
     """Command for allowlisted follow-up scripts. Raises ScriptNotAllowedError otherwise."""
     if not scripts:
@@ -229,6 +238,8 @@ def script_cmd(
     cmd += ["--script", ",".join(scripts)]
     if script_args:
         cmd += ["--script-args", script_args]
+    if max_rate:
+        cmd += ["--max-rate", str(max_rate)]
     cmd += ["-p", ",".join(str(p) for p in sorted(ports)), "-T3", "-oA", str(out_base), host]
     return cmd
 

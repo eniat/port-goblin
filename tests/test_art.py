@@ -2,6 +2,7 @@ import io
 
 from rich.console import Console
 
+from portgoblin import __version__
 from portgoblin.output import art
 from portgoblin.output.terminal import art_banner, art_lines, report_text
 
@@ -34,7 +35,7 @@ def test_layout_by_width():
 def test_plain_banner_when_not_a_colour_terminal():
     buffer = io.StringIO()
     art_banner(Console(file=buffer, width=140, color_system=None, force_terminal=False))
-    assert buffer.getvalue().strip() == "PortGoblin 0.1.0 | Knocking on every door"
+    assert buffer.getvalue().strip() == f"PortGoblin {__version__} | Knocking on every door"
 
 
 def test_art_on_a_colour_terminal():

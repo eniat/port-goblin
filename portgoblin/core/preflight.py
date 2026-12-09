@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ipaddress
 import math
 import os
 import re
@@ -9,6 +10,7 @@ import shutil
 import socket
 import subprocess
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -201,7 +203,8 @@ def format_duration(seconds: float) -> str:
 
 
 def timing_label(options: ScanOptions) -> str:
-    return f"Cautious (-T3, min-rate {options.rate})"
+    cap = f", max-rate {options.max_rate}" if options.max_rate else ""
+    return f"Cautious (-T3, min-rate {options.rate}{cap})"
 
 
 @dataclass
@@ -211,15 +214,68 @@ class PreflightPlan:
     tools: list[ToolStatus]
     estimate: Estimate
     warnings: list[str] = field(default_factory=list)
+    source: str | None = None  # local address traffic leaves from
 
     @property
     def missing_tools(self) -> list[ToolStatus]:
         return [t for t in self.tools if not t.found]
 
 
+ReverseLookup = Callable[[list[str]], dict[str, str]]
+REVERSE_LIMIT = 256
+
+
+def reverse_names(ips: list[str], timeout: float = 5.0) -> dict[str, str]:
+    """Reverse DNS names through the local resolver (no traffic to the targets). Up to
+    REVERSE_LIMIT addresses, and whatever answers within the timeout."""
+
+    def lookup(ip: str) -> tuple[str, str | None]:
+        try:
+            return ip, socket.gethostbyaddr(ip)[0]
+        except OSError:
+            return ip, None
+
+    pool = ThreadPoolExecutor(max_workers=32)
+    futures = [pool.submit(lookup, ip) for ip in ips[:REVERSE_LIMIT]]
+    done, _ = wait(futures, timeout=timeout)
+    pool.shutdown(wait=False, cancel_futures=True)
+    names = {}
+    for future in done:
+        ip, name = future.result()
+        if name:
+            names[ip] = name
+    return names
+
+
+def non_public(ips: list[str]) -> list[str]:
+    """Private, loopback, link-local, CGNAT and other addresses not routable on the internet."""
+    return [ip for ip in ips if not ipaddress.IPv4Address(ip).is_global]
+
+
+def source_address(target: str) -> str | None:
+    """The local address traffic to target leaves from. A UDP connect sends nothing."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect((target, 9))
+            return sock.getsockname()[0]
+    except OSError:
+        return None
+
+
+def _listed(items: list[str], limit: int = 5) -> str:
+    shown = ", ".join(items[:limit])
+    return shown + (f" (+{len(items) - limit} more)" if len(items) > limit else "")
+
+
 def build_plan(
-    target_set: TargetSet, options: ScanOptions, tools: list[ToolStatus], udp_parallel: bool
+    target_set: TargetSet,
+    options: ScanOptions,
+    tools: list[ToolStatus],
+    udp_parallel: bool,
+    reverse: ReverseLookup | None = None,
 ) -> PreflightPlan:
+    from portgoblin.analysis.external import provider_from_name
+
     warnings = []
     if options.mode is Mode.EXTERNAL:
         for target in target_set.targets:
@@ -227,6 +283,22 @@ def build_plan(
                 warnings.append(
                     f"{target.hostname} resolves to {', '.join(target.ips)}. Confirm these IPs "
                     "are in scope: shared hosting or CDN addresses may belong to others."
+                )
+        private = non_public(target_set.ips)
+        if private:
+            what = (
+                "1 target is not a public internet address"
+                if len(private) == 1
+                else f"{len(private)} targets are not public internet addresses"
+            )
+            warnings.append(f"{what}: {_listed(private)}. Use --internal for internal networks.")
+        names = reverse(target_set.ips) if reverse else {}
+        for ip in target_set.ips:
+            provider = provider_from_name(names[ip]) if ip in names else None
+            if provider:
+                warnings.append(
+                    f"{ip} reverse DNS {names[ip]} looks like {provider.name}. Confirm the "
+                    "address is the client's to authorise."
                 )
     return PreflightPlan(
         target_set, options, tools, estimate(target_set.host_count, options, udp_parallel), warnings

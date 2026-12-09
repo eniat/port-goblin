@@ -112,6 +112,9 @@ class CheckRecord(BaseModel):
 class Script(BaseModel):
     script_id: str
     output: str = ""
+    # Certificate and host key fingerprints read from nmap's XML (ssl-cert, ssh-hostkey),
+    # for example "SHA256:3D:C2:..." or "ED25519 SHA256:abc...". Used to spot shared boxes.
+    fingerprints: list[str] = Field(default_factory=list)
 
 
 class Service(BaseModel):
@@ -252,6 +255,18 @@ class ScanResult(BaseModel):
                 if item not in merged:
                     merged.append(item)
 
+    def apply_hostnames(self, hostnames: dict[str, list[str]]) -> None:
+        """Record the scope hostnames each address came from (nmap was given the IPs)."""
+        for address, names in hostnames.items():
+            host = self.hosts.get(address)
+            if host is None:
+                continue
+            for name in names:
+                if name not in host.user_hostnames:
+                    host.user_hostnames.append(name)
+                if name not in host.hostnames:
+                    host.hostnames.append(name)
+
     def live_hosts(self) -> list[Host]:
         """Hosts that answered discovery or have an open port. With -Pn every host is
         reported up (reason user-set), so that alone does not count."""
@@ -323,6 +338,9 @@ class Report(BaseModel):
     targets: list[str] = Field(default_factory=list)
     host_count: int | None = None
     excluded_count: int = 0
+    scope_ips: list[str] = Field(default_factory=list)  # every address in scope (scan mode)
+    excluded_ips: list[str] = Field(default_factory=list)
+    max_rate: int | None = None
     imported_files: list[str] = Field(default_factory=list)
     scan: ScanResult
     hostnames: dict[str, list[str]] = Field(default_factory=dict)

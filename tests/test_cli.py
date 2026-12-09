@@ -19,6 +19,7 @@ def isolated(tmp_path, monkeypatch):
     monkeypatch.setattr(
         preflight, "detect_tools", lambda: [ToolStatus("nmap", True, "/usr/bin/nmap", "7.94SVN")]
     )
+    monkeypatch.setattr(preflight, "reverse_names", lambda ips: {})
 
 
 @pytest.fixture(autouse=True)
@@ -66,11 +67,32 @@ def test_version():
     assert result.exit_code == 0 and __version__ in result.output
 
 
-@pytest.mark.parametrize("flags", [[], ["--internal", "--external"]])
-def test_mode_is_required(flags, as_root, no_engine):
-    result = runner.invoke(cli.app, ["scan", "10.0.0.1", *flags])
+def test_internal_and_external_conflict(as_root, no_engine):
+    result = runner.invoke(cli.app, ["scan", "10.0.0.1", "--internal", "--external"])
     assert result.exit_code == 2
     assert "--internal or --external" in plain(result.output)
+
+
+def test_external_is_the_default(as_root, no_engine):
+    result = runner.invoke(cli.app, ["scan", "203.0.113.5", "--tcp-only"], input="n\n")
+    out = plain(result.output)
+    assert result.exit_code == 1
+    assert "External (the default" in out and "no host discovery (-Pn, external)" in out
+    assert "min-rate 100" in out
+
+
+def test_external_scope_warns_about_private_addresses(as_root, no_engine):
+    result = runner.invoke(cli.app, ["scan", "10.0.0.1", "--tcp-only"], input="n\n")
+    out = plain(result.output)
+    assert "1 target is not a public internet address: 10.0.0.1" in out
+    assert "Use --internal" in out
+
+
+def test_max_rate_caps_every_phase_and_the_min_rate(as_root, no_engine):
+    result = runner.invoke(
+        cli.app, ["scan", "203.0.113.5", "--rate", "500", "--max-rate", "50"], input="n\n"
+    )
+    assert "min-rate 50, max-rate 50" in plain(result.output)
 
 
 def test_root_required(monkeypatch, no_engine):

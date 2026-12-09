@@ -24,6 +24,7 @@ interrupt_grace_seconds = 30
 allowlist = [
     "ftp-anon",
     "ssh2-enum-algos",
+    "ssh-hostkey",
     "smb2-security-mode",
     "smb-security-mode",
     "smb-protocols",

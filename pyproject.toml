@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portgoblin"
-version = "0.1.0"
+version = "0.2.0"
 description = "Knocking on every door. nmap scanning and triage for infrastructure tests."
 readme = "README.md"
 license = { file = "LICENSE" }

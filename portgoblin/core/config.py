@@ -34,6 +34,7 @@ class NseConfig(StrictModel):
         default_factory=lambda: [
             "ftp-anon",
             "ssh2-enum-algos",
+            "ssh-hostkey",
             "smb2-security-mode",
             "smb-security-mode",
             "smb-protocols",
