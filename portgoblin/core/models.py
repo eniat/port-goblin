@@ -304,6 +304,15 @@ class VersionRow(BaseModel):
     possible_exploits: list[str] = Field(default_factory=list)  # title-only matches
     eol: str | None = None
     notes: list[str] = Field(default_factory=list)
+    # "ok" when NVD (or its cache) answered for every CPE of the row, "partial" when only
+    # some answered, "failed" when none did: then no CVE count can be given.
+    cve_lookup: str = "ok"
+    # Sources that did not answer for this run, so their columns are unknown, not empty.
+    unchecked: list[str] = Field(default_factory=list)
+
+    @property
+    def cves_checked(self) -> bool:
+        return self.cve_lookup == "ok"
 
     @property
     def kev_count(self) -> int:
@@ -328,7 +337,12 @@ class VersionRow(BaseModel):
         scores = [c.cvss for c in self.cves if c.cvss is not None]
         if scores:
             return cvss_level(max(scores))
-        return Status.MANUAL_CHECK if self.cves else None
+        if self.cves:
+            return Status.MANUAL_CHECK
+        if self.cve_lookup == "failed":
+            # Offline title matches need a person; with none, nothing was assessed.
+            return Status.MANUAL_CHECK if self.possible_exploits else Status.NOT_ASSESSED
+        return None
 
 
 class Report(BaseModel):
@@ -354,3 +368,5 @@ class Report(BaseModel):
     check_log: list[CheckRecord] = Field(default_factory=list)
     intel_run: bool = False
     version_rows: list[VersionRow] = Field(default_factory=list)
+    intel_missing: list[str] = Field(default_factory=list)  # sources that did not answer
+    intel_notes: list[str] = Field(default_factory=list)  # for example cached copies used

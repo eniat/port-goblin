@@ -176,16 +176,23 @@ class ElasticsearchUnauthenticated(DirectCheck):
             if root.status != 200 or not version:
                 out.append(
                     self.not_assessed(
-                        host, [port], f"not an Elasticsearch answer (HTTP {root.status})"
+                        host,
+                        [port],
+                        f"not an Elasticsearch answer (HTTP {root.status})"
+                        + (", body over the size limit" if root.truncated else ""),
                     )
                 )
                 continue
             indices = await ctx.http_get(self.check_id, target, f"{base}/_cat/indices?h=index")
             names = []
             if indices.status == 200:
-                text = indices.body.decode("utf-8", "replace")
-                names = sorted({line.strip() for line in text.splitlines() if line.strip()})
+                lines = indices.body.decode("utf-8", "replace").splitlines()
+                if indices.truncated and lines:
+                    lines.pop()  # the last name may be cut part way
+                names = sorted({line.strip() for line in lines if line.strip()})
             listed = f"; indices {_names(names)}" if indices.status == 200 else ""
+            if indices.truncated:
+                listed += " (list cut at the size limit, more indices exist)"
             out.append(
                 finding(
                     "ES",

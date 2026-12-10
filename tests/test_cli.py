@@ -34,7 +34,7 @@ def offline_intel(monkeypatch):
     class OfflineNvd:
         has_key = False
 
-        def lookup(self, cpe):
+        def lookup(self, cpe, cache_only=False):
             raise FetchError("offline in tests")
 
     def make(config, progress=None):
@@ -290,7 +290,11 @@ def test_import_reports_intel_not_assessed_when_offline(monkeypatch):
     )
     assert result.exit_code == 0, result.output
     out = plain(result.output)
-    assert "Vulnerable versions 0 services" in out
+    # NVD did not answer, so nothing may read as a clean result.
+    assert "Vulnerable versions 0 services" not in out
+    assert "No CVE matches" not in out
+    assert "CVEs not checked" in out
+    assert "? (lookup failed)" in out
     assert "NVD not reachable (offline in tests)" in out
     assert "CVE check not possible: no version detected" in out
 

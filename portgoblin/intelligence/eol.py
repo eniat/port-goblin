@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-from portgoblin.intelligence.cache import Fetcher, JsonCache, fetch_json
+from portgoblin.intelligence.cache import Fetcher, FetchError, JsonCache, fetch_json
 from portgoblin.intelligence.nvd import vendor_product
 
 EOL_URL = "https://endoflife.date/api/v1/products/full"
@@ -31,6 +31,7 @@ class EolResult:
 
 class EolIndex:
     def __init__(self, products: list[dict], aliases: dict[str, str] | None = None) -> None:
+        self.stale = False  # True when endoflife.date did not answer and a cached copy is used
         self.products = {p["name"]: p for p in products if p.get("name")}
         self.by_cpe: dict[str, str] = {}
         for product in products:
@@ -88,8 +89,19 @@ def load_eol(
     fetch: Fetcher = fetch_json,
     refresh: bool = False,
 ) -> EolIndex:
+    """The cached list if fresh, else endoflife.date. Falls back to a stale copy if offline."""
     payload = None if refresh else cache.get("eol", EOL_URL)
+    stale = False
     if payload is None:
-        payload = fetch(EOL_URL, timeout, None)
-        cache.set("eol", EOL_URL, payload)
-    return EolIndex(payload.get("result", []), aliases)
+        try:
+            payload = fetch(EOL_URL, timeout, None)
+        except FetchError:
+            payload = cache.get("eol", EOL_URL, allow_stale=True)
+            if payload is None:
+                raise
+            stale = True
+        else:
+            cache.set("eol", EOL_URL, payload)
+    index = EolIndex(payload.get("result", []), aliases)
+    index.stale = stale
+    return index

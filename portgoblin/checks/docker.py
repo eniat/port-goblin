@@ -78,7 +78,10 @@ class DockerApiUnauthenticated(DirectCheck):
             else:
                 out.append(
                     self.not_assessed(
-                        host, [port], f"not a Docker API answer (HTTP {result.status})"
+                        host,
+                        [port],
+                        f"not a Docker API answer (HTTP {result.status})"
+                        + (", body over the size limit" if result.truncated else ""),
                     )
                 )
         return out

@@ -23,7 +23,7 @@ from portgoblin.analysis.services import group_services, open_filtered_udp
 from portgoblin.analysis.versions import LABEL
 from portgoblin.core import nmap_runner as nr
 from portgoblin.core.engine import RunState, state_summary
-from portgoblin.core.models import ORDER, SEVERITIES, Finding, Host, Report, Status
+from portgoblin.core.models import ORDER, SEVERITIES, Finding, Host, Report, Status, VersionRow
 from portgoblin.core.preflight import PreflightPlan, ToolStatus, format_duration, timing_label
 from portgoblin.output import art
 
@@ -638,17 +638,67 @@ def _epss(value: float | None) -> str:
     return f"{value:.2f}" if value is not None else "-"
 
 
+def _intel_cells(row: VersionRow) -> list[str]:
+    """CVEs, KEV, EPSS, Exploit-DB, Metasploit and End of life cells. A source that did not
+    answer shows "?", never 0 or "-", so an unknown never reads as a clean result."""
+    failed = row.cve_lookup == "failed"
+
+    def unknown(source: str) -> bool:
+        return failed or (source in row.unchecked and bool(row.cves))
+
+    if failed:
+        cves = "? (lookup failed)"
+    elif row.cve_lookup == "partial":
+        cves = f"{len(row.cves)}+?"
+    else:
+        cves = str(len(row.cves))
+    kev = "?" if unknown("CISA KEV") else (str(row.kev_count) if row.kev_count else "-")
+    epss = "?" if unknown("FIRST EPSS") else _epss(row.max_epss)
+    if "Exploit-DB" in row.unchecked:
+        edb = "?"
+    else:
+        edb = "?" if failed else str(row.exploit_count)
+        edb += f" +{len(row.possible_exploits)}?" if row.possible_exploits else ""
+    msf = (
+        "?"
+        if unknown("Metasploit") or "Metasploit" in row.unchecked
+        else (str(row.metasploit_count) if row.metasploit_count else "-")
+    )
+    if row.eol:
+        eol = escape(row.eol.split(" (")[0].split(" ended ")[-1])
+    else:
+        eol = "?" if "endoflife.date" in row.unchecked else "-"
+    return [cves, kev, epss, edb, msf, eol]
+
+
 def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> None:
     if not report.intel_run:
         return
     rows = report.version_rows
-    _section(console, "Vulnerable versions", plural(len(rows), "service"))
+    unchecked = [r for r in rows if not r.cves_checked]
+    counts = plural(len(rows), "service")
+    if unchecked:
+        counts += f" | CVEs not checked for {len(unchecked)}"
+    _section(console, "Vulnerable versions", counts)
+    for note in report.intel_notes:
+        console.print(f"  {escape(note)}")
     if not rows:
-        console.print("  No CVE matches or end-of-life releases for the versions nmap reported.")
+        # Every product was answered for: the CVE part of this line is known. End of life is
+        # only claimed when endoflife.date answered.
+        if "endoflife.date" in report.intel_missing:
+            console.print(
+                "  No CVE matches for the versions nmap reported. End of life not checked: "
+                "endoflife.date did not answer."
+            )
+        else:
+            console.print(
+                "  No CVE matches or end-of-life releases for the versions nmap reported."
+            )
         console.print()
         return
     console.print(f"  Every row is {LABEL}.")
-    wide = console.width >= 110
+    # "? (lookup failed)" and "NOT ASSESSED" need more room: use short headers sooner.
+    wide = console.width >= (130 if unchecked else 110)
     edb, msf, eol = ("Exploit-DB", "Metasploit", "End of life") if wide else ("EDB", "MSF", "EOL")
     if not wide:
         console.print("  EDB = Exploit-DB, MSF = Metasploit, EOL = end of life.")
@@ -660,21 +710,17 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
     table.add_column("Level", no_wrap=True)
     for column in ("CVEs", "KEV", "EPSS", edb, msf):
         table.add_column(column, justify="right", no_wrap=True)
-    table.add_column(eol, overflow="fold")
+    table.add_column(eol, overflow="fold", min_width=len(eol))
     for row in rows:
         table.add_row(
             row.target,
             escape(row.service),
             _level_label(row.level),
-            str(len(row.cves)),
-            str(row.kev_count) if row.kev_count else "-",
-            _epss(row.max_epss),
-            str(row.exploit_count)
-            + (f" +{len(row.possible_exploits)}?" if row.possible_exploits else ""),
-            str(row.metasploit_count) if row.metasploit_count else "-",
-            escape(row.eol.split(" (")[0].split(" ended ")[-1]) if row.eol else "-",
+            *_intel_cells(row),
         )
     console.print(table)
+    if any(not r.cves_checked or r.unchecked for r in rows):
+        console.print("  ? = not checked: the source did not answer, so the count is unknown.")
     for row in rows:
         notes = list(row.notes)
         if not verbose and not notes:
@@ -693,7 +739,8 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
                     bits.append("Exploit-DB " + "; ".join(cve.exploits))
                 console.print("    " + escape(" | ".join(bits)))
             for exploit in row.possible_exploits:
-                console.print(f"    Possible match (title only): Exploit-DB {escape(exploit)}")
+                source = "searchsploit (offline)" if row.cve_lookup == "failed" else "Exploit-DB"
+                console.print(f"    Possible match (title only): {source} {escape(exploit)}")
     if any(r.possible_exploits for r in rows):
         console.print("  Exploit-DB +N? = title-only possible matches, not tied to a listed CVE.")
     if not verbose:

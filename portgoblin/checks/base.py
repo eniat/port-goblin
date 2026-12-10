@@ -81,6 +81,7 @@ class HttpResult:
     body: bytes = b""
     error: str | None = None
     headers: dict[str, str] = field(default_factory=dict)
+    truncated: bool = False  # the body was cut at HTTP_BODY_LIMIT: more data followed
 
 
 class CheckContext(Protocol):

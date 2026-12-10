@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
@@ -27,6 +28,8 @@ from portgoblin.intelligence.metasploit import MetasploitIndex
 from portgoblin.intelligence.nvd import CpeResult, NvdClient, cpe22_to_23, cpe_version
 
 LABEL = "version-based, unconfirmed, distro backports possible"
+OFFLINE = "searchsploit (offline)"
+KEV, EPSS, EDB, MSF, EOL = "CISA KEV", "FIRST EPSS", "Exploit-DB", "Metasploit", "endoflife.date"
 DISTRO_RE = re.compile(
     r"\b(Ubuntu|Debian|Red Hat|RHEL|CentOS|Rocky|AlmaLinux|SUSE|Fedora)\b|"
     r"\b(deb\d+u\d+|\d+ubuntu\d|el\d+)\b",
@@ -80,6 +83,17 @@ class Sources:
 class IntelResult:
     rows: list[VersionRow] = field(default_factory=list)
     findings: list[Finding] = field(default_factory=list)  # KEV, Metasploit, EOL, Not assessed
+    missing: list[str] = field(default_factory=list)  # sources that did not answer at all
+    notes: list[str] = field(default_factory=list)  # for example cached copies used
+
+
+@dataclass
+class NvdOutcome:
+    """NVD answers per CPE. A CPE is in exactly one of results or failed."""
+
+    results: dict[str, CpeResult] = field(default_factory=dict)
+    failed: dict[str, str] = field(default_factory=dict)  # CPE -> why NVD did not answer
+    cached: dict[str, str] = field(default_factory=dict)  # CPE -> why the cache was used
 
 
 def version_level(cves: list[VersionCve]) -> tuple[Status, str]:
@@ -145,32 +159,52 @@ class VersionIntel:
         if not targets:
             return out
 
-        lookups = await self._nvd([c for _, _, cpes in targets for c in cpes], out)
+        nvd = await self._nvd([c for _, _, cpes in targets for c in cpes])
+        lookups = nvd.results
         all_cves = sorted({c.cve_id for r in lookups.values() for c in r.cves})
-        kev = self._load(out, "CISA KEV", self.sources.kev)
+        kev = self._load(out, "CISA KEV", KEV, self.sources.kev)
+        if kev and kev.stale:
+            out.notes.append("CISA KEV feed did not answer: a cached copy was used.")
         epss: dict[str, float] = {}
         if all_cves:
             try:
                 epss = await asyncio.to_thread(self.sources.epss, all_cves)
             except FetchError as exc:
+                out.missing.append(EPSS)
                 out.findings.append(_na("EPSS", f"FIRST EPSS API not reachable ({exc})"))
         exploits = await self._exploits(all_cves, targets, out)
         msf = None
         if self.sources.metasploit is None:
+            out.missing.append(MSF)
             out.findings.append(
                 _na("Metasploit", f"module metadata not found ({metasploit.INSTALL})")
             )
         else:
-            msf = self._load(out, "Metasploit", self.sources.metasploit)
-        eol = self._load(out, "End of life", self.sources.eol)
+            msf = self._load(out, "Metasploit", MSF, self.sources.metasploit)
+        eol = self._load(out, "End of life", EOL, self.sources.eol)
+        if eol and getattr(eol, "stale", False):
+            out.notes.append("endoflife.date did not answer: a cached copy of its list was used.")
 
         for target, port, cpes in targets:
             row = VersionRow(target=target, service=short_label(port), cpes=cpes)
+            row.unchecked = list(out.missing)
+            failed = [c for c in cpes if c in nvd.failed]
+            if failed:
+                row.cve_lookup = "failed" if len(failed) == len(cpes) else "partial"
+                for cpe in failed:
+                    note = f"CVEs not checked for {cpe}: {nvd.failed[cpe]}"
+                    if len(cpes) == 1:
+                        note = f"CVEs not checked: {nvd.failed[cpe]}"
+                    row.notes.append(note)
             seen: set[str] = set()
             for cpe in cpes:
                 lookup = lookups.get(cpe)
                 if lookup is None:
                     continue
+                if lookup.cached:
+                    note = f"CVEs from the cache saved {lookup.cached}: {nvd.cached[cpe]}"
+                    if note not in row.notes:
+                        row.notes.append(note)
                 # A vendor note only helps if the mapped CPE was not one nmap reported anyway.
                 if lookup.note and lookup.queried not in cpes and lookup.note not in row.notes:
                     row.notes.append(lookup.note)
@@ -213,42 +247,95 @@ class VersionIntel:
             hint = distro_hint(port)
             if hint:
                 row.notes.append(f"distro build ({hint}): fixes are often backported")
+            if row.cve_lookup == "failed" and row.possible_exploits:
+                row.notes.append(
+                    f"{OFFLINE}: {len(row.possible_exploits)} title matches for the product "
+                    "and version, no CVSS scores"
+                )
             row.cves.sort(
                 key=lambda c: (not c.kev, not c.metasploit, -(c.epss or 0), -(c.cvss or 0))
             )
-            if row.cves or row.eol or row.possible_exploits:
+            if row.cves or row.eol or row.possible_exploits or not row.cves_checked:
                 out.rows.append(row)
+        nvd_na = self._nvd_not_assessed(out.rows, len(targets))
+        if nvd_na:
+            out.findings.append(nvd_na)
         out.findings += self._findings(out.rows)
+        terms = {
+            target: exploitdb.search_terms(port.service.product, port.service.version)
+            for target, port, _cpes in targets
+            if port.service and port.service.product and port.service.version
+        }
+        out.findings += self._offline_findings(out.rows, exploits[1], terms)
         return out
 
-    def _load(self, out: IntelResult, title: str, loader: Callable):
+    def _load(self, out: IntelResult, title: str, source: str, loader: Callable):
         try:
             return loader()
         except (FetchError, OSError, ValueError) as exc:
+            out.missing.append(source)
             out.findings.append(_na(title, f"could not load ({exc})"))
             return None
 
-    async def _nvd(self, cpes: list[str], out: IntelResult) -> dict[str, CpeResult]:
-        results: dict[str, CpeResult] = {}
+    async def _nvd(self, cpes: list[str]) -> NvdOutcome:
+        """Look up every CPE. When NVD does not answer for one, use a saved answer of any
+        age; with none, that CPE is failed and its CVEs are unknown, never zero."""
+        outcome = NvdOutcome()
         unique = list(dict.fromkeys(cpes))
-        failed: list[str] = []
+        offline: str | None = None
         for index, cpe in enumerate(unique, start=1):
-            if failed and failed[-1] == "offline":
-                failed.append(cpe)
-                continue
             self.progress(f"NVD lookup {index}/{len(unique)}")
+            reason = offline
+            if offline is None:
+                try:
+                    outcome.results[cpe] = await asyncio.to_thread(self.sources.nvd.lookup, cpe)
+                    continue
+                except FetchError as exc:
+                    reason = f"NVD lookup failed ({exc})"
+                    if exc.status is None:
+                        # Network-level failure: stop asking NVD instead of waiting on every
+                        # CPE, but still use saved answers for the rest.
+                        offline = reason = f"NVD not reachable ({exc})"
             try:
-                results[cpe] = await asyncio.to_thread(self.sources.nvd.lookup, cpe)
-            except FetchError as exc:
-                failed.append(cpe)
-                if exc.status is None:
-                    # Network-level failure: stop instead of waiting on every CPE.
-                    out.findings.append(_na("NVD", f"NVD not reachable ({exc})"))
-                    failed.append("offline")
-        real_failures = [c for c in failed if c != "offline"]
-        if real_failures and not any(f.title == "NVD" for f in out.findings):
-            out.findings.append(_na("NVD", f"NVD lookups failed for {len(real_failures)} CPEs"))
-        return results
+                cached = await asyncio.to_thread(self.sources.nvd.lookup, cpe, cache_only=True)
+            except FetchError:
+                outcome.failed[cpe] = reason or "NVD did not answer"
+                continue
+            outcome.results[cpe] = cached
+            outcome.cached[cpe] = reason or "NVD did not answer"
+        return outcome
+
+    def _nvd_not_assessed(self, rows: list[VersionRow], total: int) -> Finding | None:
+        """One NOT ASSESSED finding for every service NVD did not answer for, saying which
+        fell back to searchsploit's local copy and which could not be checked at all."""
+        failed = [r for r in rows if not r.cves_checked]
+        if not failed:
+            return None
+        lines = [
+            "Not assessed: NVD did not answer for "
+            f"{len(failed)} of {total} services with a version"
+        ]
+        for row in failed:
+            reasons = "; ".join(
+                n.split(": ", 1)[1] for n in row.notes if n.startswith("CVEs not checked")
+            )
+            if row.cve_lookup == "partial":
+                state = "some CPEs not checked"
+            elif row.possible_exploits:
+                state = f"{OFFLINE} used, {len(row.possible_exploits)} title matches"
+            else:
+                state = "CVEs not checked"
+            lines.append(f"{row.target}: {row.service}: {state}: {reasons}")
+        return Finding(
+            prefix="VER",
+            check="intelligence",
+            title="NVD",
+            status=Status.NOT_ASSESSED,
+            hosts=[r.target for r in failed],
+            observed="\n".join(lines),
+            why_it_matters="The CVEs for these versions are unknown, not absent: a vulnerable "
+            "version can be in this list. Run the scan or import again when NVD answers.",
+        )
 
     async def _exploits(self, cves, targets, out):
         by_cve: dict[str, list[exploitdb.Exploit]] = {}
@@ -268,8 +355,66 @@ class VersionIntel:
                 if service and service.product and service.version:
                     by_target[target] = await edb.by_product(service.product, service.version)
         except SearchsploitError as exc:
+            out.missing.append(EDB)
             out.findings.append(_na("Exploit-DB", str(exc)))
         return by_cve, by_target
+
+    def _offline_findings(
+        self,
+        rows: list[VersionRow],
+        by_target: dict[str, list[exploitdb.Exploit]],
+        terms: dict[str, list[str]],
+    ) -> list[Finding]:
+        """MANUAL CHECK for services NVD did not answer for, where searchsploit's local
+        Exploit-DB copy has title matches. Title matches carry no CVSS score, so no level
+        is made up from them."""
+        groups: dict[str, list[VersionRow]] = {}
+        for row in rows:
+            if row.cve_lookup == "failed" and row.possible_exploits:
+                groups.setdefault(row.service, []).append(row)
+        findings = []
+        for service, group in sorted(groups.items()):
+            first = group[0]
+            lines = [f"{r.target}: {service}" for r in group]
+            matches = by_target.get(first.target, [])
+            for exploit in matches[: self.max_shown]:
+                cves = [c for c in exploit.codes if c.startswith("CVE-")]
+                extra = f" ({', '.join(cves)})" if cves else ""
+                lines.append(f"  {OFFLINE}: EDB {exploit.edb_id} {exploit.title}{extra}")
+            if len(matches) > self.max_shown:
+                lines.append(f"  {OFFLINE}: +{len(matches) - self.max_shown} more")
+            lines.append(f"  (CVEs not checked: NVD did not answer; {LABEL})")
+            host, _, port = first.target.partition(":")
+            udp = "-sU " if port.endswith("/udp") else ""
+            port_number = port.split("/")[0]
+            search = shlex.join(terms.get(first.target, [service]))
+            findings.append(
+                Finding(
+                    prefix="VER",
+                    check="version-intelligence",
+                    title=f"{service}: Exploit-DB title matches, CVEs not checked",
+                    status=Status.MANUAL_CHECK,
+                    hosts=[r.target for r in group],
+                    observed="\n".join(lines),
+                    why_it_matters="NVD did not answer for this version, so its CVEs were not "
+                    "checked. searchsploit's local Exploit-DB copy lists exploits whose titles "
+                    "match the product and version. Title matches are often for other versions "
+                    "and carry no CVSS score.\nRating: searchsploit (offline) has no CVSS score, "
+                    "raised here as MANUAL CHECK.",
+                    remediation="Confirm whether each exploit applies to the installed version, "
+                    "and run the version lookups again when NVD answers.",
+                    reproduce=[
+                        f"nmap -Pn -sV {udp}-p {port_number} {host}",
+                        f"searchsploit {search}",
+                    ],
+                    manual_steps=[
+                        "Read each listed exploit and check whether the installed version and "
+                        "configuration are affected.",
+                        "Run portgoblin again when NVD answers to get the CVE list and levels.",
+                    ],
+                )
+            )
+        return findings
 
     def _findings(self, rows: list[VersionRow]) -> list[Finding]:
         findings: list[Finding] = []

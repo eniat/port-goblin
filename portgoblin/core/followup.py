@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
+from typing import BinaryIO
 
 from portgoblin.checks import load_checks
 from portgoblin.checks.base import (
@@ -71,15 +72,29 @@ def _opener() -> urllib.request.OpenerDirector:
     )
 
 
+def read_capped(stream: BinaryIO, limit: int = HTTP_BODY_LIMIT) -> tuple[bytes, bool]:
+    """Up to `limit` bytes, and whether more followed. A body that fills the limit exactly
+    is only complete if one more read finds nothing."""
+    chunks: list[bytes] = []
+    size = 0
+    while size < limit:
+        chunk = stream.read(limit - size)
+        if not chunk:
+            return b"".join(chunks), False
+        chunks.append(chunk)
+        size += len(chunk)
+    return b"".join(chunks), bool(stream.read(1))
+
+
 def http_get_sync(url: str, timeout: float) -> HttpResult:
     request = urllib.request.Request(url, method="GET", headers={"User-Agent": "PortGoblin"})
     try:
         with _opener().open(request, timeout=timeout) as response:
-            return HttpResult(
-                response.status, response.read(HTTP_BODY_LIMIT), headers=dict(response.headers)
-            )
+            body, cut = read_capped(response)
+            return HttpResult(response.status, body, headers=dict(response.headers), truncated=cut)
     except urllib.error.HTTPError as exc:
-        return HttpResult(exc.code, exc.read(HTTP_BODY_LIMIT) if exc.fp else b"")
+        body, cut = read_capped(exc) if exc.fp else (b"", False)
+        return HttpResult(exc.code, body, truncated=cut)
     except (urllib.error.URLError, OSError, ssl.SSLError) as exc:
         reason = getattr(exc, "reason", exc)
         return HttpResult(None, error=str(reason))
@@ -176,6 +191,8 @@ class FollowUpContext:
             outcome = f"error: {result.error}"
         else:
             outcome = f"HTTP {result.status}, {len(result.body)} bytes"
+            if result.truncated:
+                outcome += f" (cut at the {HTTP_BODY_LIMIT // 1024} KB limit)"
         self.record(CheckRecord(target=target, check=check, sent=f"GET {url}", result=outcome))
         return result
 

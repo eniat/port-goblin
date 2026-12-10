@@ -18,6 +18,7 @@ import time
 import urllib.parse
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import date
 
 from portgoblin.intelligence.cache import Fetcher, FetchError, JsonCache, fetch_json
 
@@ -121,6 +122,7 @@ class CpeResult:
     queried: str  # the CPE sent to NVD, which differs if the vendor was mapped
     cves: list[Cve] = field(default_factory=list)
     note: str | None = None
+    cached: str | None = None  # date of the cached answer, when NVD itself did not answer
 
 
 def _cvss(metrics: dict) -> tuple[float | None, str | None]:
@@ -187,10 +189,12 @@ class NvdClient:
                 self.sleep(30 * (attempt + 1))
         raise FetchError("unreachable")
 
-    def _cves(self, cpe23: str) -> list[Cve]:
-        cached = self.cache.get("nvd-cves", cpe23)
+    def _cves(self, cpe23: str, cache_only: bool = False) -> list[Cve]:
+        cached = self.cache.get("nvd-cves", cpe23, allow_stale=cache_only)
         if cached is not None:
             return [Cve(**c) for c in cached]
+        if cache_only:
+            raise FetchError("not in the cache")
         cves: list[Cve] = []
         start = 0
         while True:
@@ -206,10 +210,12 @@ class NvdClient:
         self.cache.set("nvd-cves", cpe23, [c.__dict__ for c in cves])
         return cves
 
-    def _vendors_for(self, cpe23: str) -> list[str]:
+    def _vendors_for(self, cpe23: str, cache_only: bool = False) -> list[str]:
         fields = split23(cpe23)
         pattern = ":".join(fields[:3] + ["*"] + fields[4:6])
-        cached = self.cache.get("nvd-cpes", pattern)
+        cached = self.cache.get("nvd-cpes", pattern, allow_stale=cache_only)
+        if cached is None and cache_only:
+            raise FetchError("not in the cache")
         if cached is None:
             query = urllib.parse.urlencode({"cpeMatchString": pattern, "resultsPerPage": 100})
             payload = self._get(f"{CPE_API}?{query}")
@@ -223,17 +229,22 @@ class NvdClient:
             self.cache.set("nvd-cpes", pattern, cached)
         return cached
 
-    def lookup(self, cpe: str) -> CpeResult:
-        """CVEs for one versioned CPE. Raises FetchError if NVD cannot be reached."""
+    def lookup(self, cpe: str, cache_only: bool = False) -> CpeResult:
+        """CVEs for one versioned CPE. Raises FetchError if NVD cannot be reached.
+
+        cache_only uses saved answers of any age and never contacts NVD, for when NVD did
+        not answer. It raises FetchError when an answer it needs was never saved."""
         cpe23 = cpe22_to_23(cpe) or cpe
-        result = CpeResult(cpe=cpe23, queried=cpe23, cves=self._cves(cpe23))
-        if result.cves:
-            return result
-        vendors = self._vendors_for(cpe23)
-        original = split23(cpe23)[3]
-        if len(vendors) == 1 and vendors[0] != original:
-            mapped = with_vendor(cpe23, vendors[0])
-            result.queried = mapped
-            result.cves = self._cves(mapped)
-            result.note = f"NVD lists this product under vendor {vendors[0]}, not {original}"
+        result = CpeResult(cpe=cpe23, queried=cpe23, cves=self._cves(cpe23, cache_only))
+        if not result.cves:
+            vendors = self._vendors_for(cpe23, cache_only)
+            original = split23(cpe23)[3]
+            if len(vendors) == 1 and vendors[0] != original:
+                mapped = with_vendor(cpe23, vendors[0])
+                result.queried = mapped
+                result.cves = self._cves(mapped, cache_only)
+                result.note = f"NVD lists this product under vendor {vendors[0]}, not {original}"
+        if cache_only:
+            saved = self.cache.saved_at("nvd-cves", result.queried)
+            result.cached = date.fromtimestamp(saved).isoformat() if saved else "unknown date"
         return result

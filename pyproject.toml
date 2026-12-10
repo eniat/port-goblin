@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "portgoblin"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Knocking on every door. nmap scanning and triage for infrastructure tests."
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -16,6 +16,11 @@ dependencies = [
     "pydantic>=2.6",
     "defusedxml>=0.7.1",
 ]
+
+[tool.setuptools.dynamic]
+# One place for the version: portgoblin/__init__.py. The User-Agent sent to NVD, CISA,
+# FIRST and endoflife.date is built from it at run time.
+version = { attr = "portgoblin.__version__" }
 
 [project.optional-dependencies]
 dev = [

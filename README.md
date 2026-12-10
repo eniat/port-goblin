@@ -126,6 +126,7 @@ This section is written to be copied into rules of engagement.
 
 - **Intrusive:** `ssl-enum-ciphers` is in nmap's intrusive category because it makes many TLS handshakes (one per protocol and cipher suite). It is on by default; remove it from `nse.allowlist` in the config to skip it. Everything else is in nmap's safe category.
 - **Never sent:** password guesses, writes, file downloads, exploits, or anything to an address outside the scope. HTTP requests ignore proxy settings and never follow redirects, so they cannot leave the scope.
+- **Response size:** each HTTP answer is read up to 256 KB. If more follows, the check log says `cut at the 256 KB limit`, an Elasticsearch index list says `list cut at the size limit`, and an answer that cannot be read because of the cut is NOT ASSESSED with `body over the size limit`.
 - **Imports:** before the checks, up to 5 hosts get one TCP connect each on a known open port, to see whether this machine can reach them.
 
 ## Install
@@ -369,6 +370,26 @@ Results:
 - Everything else is in the Vulnerable versions table, with every CVE under `--verbose`.
 - Every result is version-based and unconfirmed: distro builds often backport fixes without changing the version string, so confirm before reporting.
 
+### When a lookup fails
+
+A source that did not answer never reads as a clean result. This is tracked per service, so one lookup can fail while another works.
+
+- **NVD did not answer for a service:**
+    - Its row stays in the Vulnerable versions table with CVEs `? (lookup failed)` and level NOT ASSESSED.
+    - A note under the table says `CVEs not checked:` and why (for example `NVD lookup failed (HTTP 503)`).
+    - The section heading adds `CVEs not checked for N`.
+- **Cached answers first:** when NVD does not answer, PortGoblin uses an older cached answer for that CPE if it has one. The note then says `CVEs from the cache saved <date>`.
+- **searchsploit (offline):** with no cached answer, searchsploit's local Exploit-DB copy is searched by product and version.
+    - Each match is labelled `searchsploit (offline)`.
+    - Title matches have no CVSS score, so the service becomes a MANUAL CHECK finding, `<service>: Exploit-DB title matches, CVEs not checked`. No level is made up from them.
+    - With no match, or no searchsploit, the row stays NOT ASSESSED.
+- **One finding for NVD:** a single NOT ASSESSED finding titled `NVD` lists every service NVD did not answer for. Each line says whether it fell back to `searchsploit (offline)` or could not be checked at all.
+- **Other sources:**
+    - CISA KEV, FIRST EPSS, Exploit-DB, Metasploit and endoflife.date each get their own NOT ASSESSED finding when they fail.
+    - Their table columns show `?`, not `0` or `-`.
+    - KEV and endoflife.date fall back to a cached copy of any age, which is noted above the table.
+- `No CVE matches` is only printed when NVD, or its cache, answered for every service.
+
 ### Outside hosts it contacts
 
 | Host | What is sent |
@@ -396,7 +417,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --no-intel --save results.txt
 - **Limitations:**
     - endoflife.date does not cover OpenSSH, IIS or vsftpd, and Windows Server is not mapped.
     - searchsploit's `--json` output has not been checked on Kali. Run `searchsploit --json vsftpd 2.3.4` once to confirm it.
-    - If NVD cannot be reached, lookups stop after the first failure and are reported as not assessed.
+    - If NVD cannot be reached at all, PortGoblin stops asking it after the first failure and uses cached answers and searchsploit for the rest, as above.
 
 ## Commands and options
 

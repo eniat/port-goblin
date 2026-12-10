@@ -219,6 +219,8 @@ def _scan_report(
         check_log=followups.ctx.records if followups else [],
         intel_run=intel is not None,
         version_rows=intel.rows if intel else [],
+        intel_missing=intel.missing if intel else [],
+        intel_notes=intel.notes if intel else [],
     )
 
 
@@ -512,6 +514,8 @@ def import_(
         check_log=followups.ctx.records if followups else [],
         intel_run=intel is not None,
         version_rows=intel.rows if intel else [],
+        intel_missing=intel.missing if intel else [],
+        intel_notes=intel.notes if intel else [],
     )
     _output(console, report, save, verbose)
     if followups and followups.interrupted:
