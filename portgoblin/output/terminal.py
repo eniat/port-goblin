@@ -58,33 +58,35 @@ def banner(console: Console) -> None:
     console.print()
 
 
-GOBLIN_STYLE = "green"
-DOOR_STYLE = "orange4"
-KNOCK_STYLE = "bold yellow"
-PEEKER_STYLE = "cornflower_blue"
-TITLE_STYLE = "bold green"
+GOBLIN_STYLE = "chartreuse2"
+DOOR_STYLE = "orange1"
+# The title's top-to-bottom gradient, the same shades as ProbeGoblin's title.
+TITLE_SHADES = [
+    "#b6f07a",
+    "#9be564",
+    "#86d856",
+    "#6fc947",
+    "#5ab83a",
+    "#47a52f",
+    "#389326",
+    "#2c821e",
+]
 TITLE_GAP = 2
 
 
-def _goblin_text(row: int) -> Text:
-    line = art.GOBLIN_DOOR[row] if row < len(art.GOBLIN_DOOR) else ""
+def _mascot_text(row: int) -> Text:
+    line = art.MASCOT[row] if row < len(art.MASCOT) else ""
     text = Text()
     for col, char in enumerate(line.ljust(art.ART_WIDTH)):
         if char == " ":
             text.append(char)
-        elif art.is_knock(row, col):
-            text.append(char, KNOCK_STYLE)
-        elif art.is_peeker(row, col):
-            text.append(char, PEEKER_STYLE)
-        elif art.is_door(row, col):
-            text.append(char, DOOR_STYLE)
         else:
-            text.append(char, GOBLIN_STYLE)
+            text.append(char, DOOR_STYLE if art.is_door(row, col) else GOBLIN_STYLE)
     return text
 
 
 def art_lines(width: int) -> list[Text]:
-    """The goblin knocking on the door, with the title beside it if it fits.
+    """The mascot (the goblin at the door), with the title beside it if it fits.
 
     Wide terminals get the title on one line, narrower ones get Port over Goblin, and below
     the width of the art itself there is no art at all.
@@ -96,14 +98,18 @@ def art_lines(width: int) -> list[Text]:
         if art.ART_WIDTH + TITLE_GAP + max(len(line) for line in candidate) <= width:
             title = candidate
             break
-    rows = len(art.GOBLIN_DOOR)
+    rows = len(art.MASCOT)
     start = (rows - len(title)) // 2
     lines = []
     for row in range(rows):
-        text = _goblin_text(row)
+        text = _mascot_text(row)
         index = row - start
         if title and 0 <= index < len(title):
-            text.append(" " * TITLE_GAP + title[index], TITLE_STYLE)
+            # Each word starts the gradient again, so "Goblin" under "Port" matches it.
+            block = title[:index][::-1]
+            depth = block.index("") if "" in block else index
+            shade = TITLE_SHADES[depth % len(TITLE_SHADES)]
+            text.append(" " * TITLE_GAP + title[index], f"bold {shade}")
         text.rstrip()
         lines.append(text)
     return lines

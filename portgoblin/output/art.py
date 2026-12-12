@@ -1,35 +1,66 @@
-"""Banner art.
+"""Banner art: the PortGoblin mascot.
 
-The goblin knocking on the door was supplied by the project owner. Someone peeks round the
-open door to answer. The title is the FIGlet "colossal" font, as in ProbeGoblin."""
+The goblin pulling the door's ring knocker was supplied by the project owner as an image and
+converted to braille (2 by 4 dots per character), with a matching map of which cells belong
+to the door. The title is the FIGlet "colossal" font, as in ProbeGoblin."""
 
-GOBLIN_DOOR = r"""
-⡀                                 ⡀
-⠘⣷⣄           ⣀⣠⣤⣤⣤⣀⡀          ⢀⣴⡟  ⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⣤⡄
- ⠘⣏⠻⣦⡀     ⣠⣶⣿⣿⣿⣿⣿⣿⣿⣿⣷⣦⡀     ⣠⡾⢋⡟   ⣿⡏⠉⠉⠉⠉⠙⣿⣿⣿⣿⡇
-  ⠘⣆⠈⠻⣶⣄ ⢀⣼⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣄ ⢀⣴⡾⠋⢀⡞    ⣿⡇     ⣿⣿⣿⣿⡇
-   ⠘⢆ ⠈⠛⢷⣾⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣶⠟⠋ ⢀⠞     ⣿⡇     ⣿⣿⣿⣿⡇
-    ⠈⠢⡀ ⢸⣿⠁⠈⢉⣹⡛⠿⣿⣿⡿⠟⠛⣉⣍ ⢹⣿  ⡠⠊      ⣿⡇     ⣿⣿⣿⣿⡇
-     ⣠⣾⣷⣼⣿⣄ ⠸⣿⠟⣰⣿⣿⣷⡀ ⢿⡿⢃⣼⣿⡴⠋        ⣿⡇     ⣿⣿⣿⣿⡇
-    ⠸⣿⣿⣿⣿⣿⣿⣿⣶⣶⣾⣿⣿⣿⣿⣿⣶⣶⣾⣿⣿⡿          ⣿⡇     ⣿⣿⣿⣿⡇
-     ⢹⣿⡟⠁⢻⡿⠿⠿⣿⠿⣿⣿⣿⣿⣿⠿⣿⠿⠿⣿⠃   ⠐⢦⡀    ⣿⡇     ⣿⣿⣿⣿⡇
-     ⣿⡿   ⠑⠄ ⡇ ⣿⠹⣿⡟⣿ ⢸ ⠔⠁        ⢀⣤⣤⣿⡇  ⢀⣀⢀⣿⣿⣿⣿⡇
-    ⠸⣿⣧⣀    ⠑⠧⢤⣿⣀⣈⣀⣿⠤⠾⠁     ⠠⠤⠤⣀⣤⣿⣿⣿⣿⡇⣠⠞⢿⡿⠻⢿⣿⣿⣿⡇
-     ⠙⠻⢿⣿⣶⣤⣤⣤⣤⣤⣿⣿⣿⣿⣧⣤⣤⣤⣀⣀⣠⣤⣤⣤⣶⣿⠿⠛⠙⠻⠟⣿⡇⣧⣀⣠⣆⣀⣼⣿⣿⣿⡇
-         ⠉⠛⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡿⠿⠟⠛⠛⠋⠉⡴⠋    ⣿⡇⠘⢿⣿⣿⣿⣿⣿⣿⣿⡇
-           ⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⡇            ⣿⡇   ⠉ ⣿⣿⣿⣿⡇
-          ⢸⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿⣿            ⣿⡇  ⢰⣶⣶⣿⣿⣿⣿⡇
-          ⠾⠿⠿⠿⠿⠿⠉⠉⠹⠿⠿⠿⠿⠿⠆           ⣿⡇  ⠰⠶⢾⣿⣿⣿⣿⡇
-         ⢠⣶⣶⣶⣶⣶⣶⣤⣤⣴⣶⣶⣶⣶⣶⣦           ⣿⡇  ⠰⠿⠿⣿⣿⣿⣿⡇
-         ⣼⠿⢿⣿⣿⡿⠻⣿⣿⡿⠻⣿⣿⣿⠿⢿⡄          ⣿⡇     ⣿⣿⣿⣿⡇
-         ⠁  ⠈⢻⣿⡇⠘⠛ ⣿⣿⠋   ⠁          ⣿⡇     ⣿⣿⣿⣿⡇
-             ⣼⣿⡇   ⣿⣿⡇              ⣿⡇     ⣿⣿⣿⣿⡇
-             ⣿⣿⠃   ⢸⣿⡇              ⣿⡇     ⣿⣿⣿⣿⡇
-             ⣿⣿    ⢸⣿⣗              ⣿⡇     ⣿⣿⣿⣿⡇
-            ⢠⣿⡟     ⣿⣿              ⣿⡇     ⣿⣿⣿⣿⡇
-    ⢠⡀    ⢀⣀⣸⣿⡇     ⣿⣿⣀⣀     ⣠      ⣿⡇     ⣿⣿⣿⣿⡇
-    ⠘⣿⣶⣶⣿⣿⣿⣿⣿⣿⡇     ⣿⣿⣿⣿⣿⣿⣷⣶⣾⡟      ⣿⣧⣤⣤⣤⣤⣤⣿⣿⣿⣿⡇
-     ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁     ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁      ⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠉⠁
+MASCOT = r"""
+           ⣠⣴⣿⠿⣻⢿⣷⣦⣤⡀                    ⢀⣤⠐⣶⣿⣿⣿⣿⣿⣿⡷⣦⣄⡀
+   ⠈⣦⣄⡀  ⣰⠚⠋⠁ ⠈⢡⡿⢟⣭⠿⣿⣿⣶⣦⣄              ⣴⣶⣿⣿⡇⠛⠋⠉⠉⠉⠉⠛⢿⣿⣿⣿⣦⡀
+    ⠈⠻⣝⠳⢶⣥⣀⡀   ⠚⠁⢊⣵⠟⣻⣽⣿⡿⢿⣻⣷⣶⣤⡀       ⣠⣶⡝⠿⠋⠁  ⣀⣤⣤⣤⣄⣀ ⠈⠙⢻⣫⣴⣄
+      ⠘⢿⣦⢩⢙⠛⠿⢶⣦⣄⡀⢋⣴⡾⢟⣯⣶⡿⠟⢛⣉⠉⠉⠻⢦     ⣼⣿⡿⠋ ⢀⣤⡶⠛⠋⣿  ⢸⡏⠳⢦⡀ ⢻⣿⣿⣦
+      ⢀⡌⠻⣷⣿⡄⣦⣄⠉⠻⣿⣄⢋⣵⣿⠟⠁⠴⠾⢶⣿⣿⣷⣄⠘⠆   ⢸⣿⣿⠁ ⣠⡾⣿   ⣿  ⢸⡇ ⢸⢳⡀ ⢿⣿⣿⡇
+    ⢀⣤⠾⠃  ⠻⣿⣿⣇⣴⠄⠘⡏⣾⡿⢁⣴⣶⣦⠰⣦⣉⠛⠟⣛⣀    ⠿⠿⡇ ⢰⡿⠁⣿   ⣿  ⢸⡇ ⢸ ⢷ ⠘⣋⣁⣥
+    ⠘⢇     ⢀⡙⠿⣮⣷⠖⣸⣿⠁⣠⣹⣿⣿⣽⣦⣴⣿⠾⠿⣽⣿⣦⣄ ⣶⣶  ⣿⠁ ⣿   ⣿  ⢸⡇ ⢸ ⢸  ⣿⣯⣿
+         ⠰⣚⣋⡡⢤⣀  ⣿⡇ ⢿⣿⣿⣧⣈⢩⠍⠛⣛⠂ ⠈⠛⢿⣆⢹⣿ ⢸⡇  ⣿   ⣿  ⣘⡃ ⠸ ⠘⣀ ⣿⣿⣿
+       ⣀⣶⡿⠛⠛⠿⣷⣝⡳⣄⠘⢿⡀⢶⣤⠌⠙⠻⣿⣶⣾⣯      ⣘⣛ ⢸⡇  ⣿   ⣿ ⢾⣏⣻⣿⣿⣿⣿⣿ ⣤⣤⣤
+      ⠐⢉⣴⣾⣿⣿⣿⣷⣮⣝⣫⠓⢄⣭⢬⡁⣀⣴  ⠙⢿⠁      ⣿⣿ ⢸⡇  ⣿   ⣿  ⢉⡍ ⢰ ⢠⠉ ⣿⣿⣿
+     ⢀⣴⢿⠿⠋ ⣘⣉⣤⣶⣤⢙⣟⠺⣧⣠⠿⠨⠴⣿⣦         ⣿⣿ ⢸⠇⣀⣀⠻   ⣿  ⢸⡇ ⢸ ⢸  ⣿⣽⣿
+    ⣠⠟⠁⠉ ⣠⣾⣿⢟⡿⠋ ⣨⡶⣰⢠⢀⣦⠙⠾⠲⠿⠷⢤       ⢋⣤⣤⣌⣘⢫⣭⢃   ⣿  ⢸⡇ ⢸ ⢸  ⣤⣤⣤
+    ⠇⢰ ⣶⣮⣽⣻⠁  ⢀⣾⡟⣱⣿⣼⣻⡹⠃ ⢻⣿⣶⢆⣾⢒⣴⢆⣄⣠⢤⣿⣿⠟⠻⣿⡃⣿⠘⣷⡄ ⣿  ⢸⡇ ⢸ ⢸  ⣿⣽⣿
+    ⣰⡏⢈⣥⣦⣭⠻⠃ ⢠⣈⠋⠘⠛⣩⣭⣭⣥ ⣀ ⠈⠉⢿⣿⢿⣇⢿⡟⠿⡜⠯⠥ ⣿⡎   ⢸⣿ ⣿  ⢸⡇ ⢸ ⢸  ⣿⣟⣿
+   ⣰⡟⢀⠈⣷⣶⣮⠁  ⢘⠿⠯⠯⣟⣿⠰⠖⢸⠸⠿      ⠁    ⣤⡀ ⠹⣷⣤⣀⣴⡿⠃ ⣿  ⢸⡇ ⢸ ⢸  ⣉⣉⣉
+ ⢠⣾⠟⢠⡎⢠⠾⣿⡷⠄ ⣴⠟⣡⣆⣴⢰⡌⣟⡻⢩⢴⡽⣶⡀         ⣿⣿ ⢰⡌⠙⠉⣩   ⣿  ⢸⡇ ⢸ ⢸  ⣿⣿⣿
+⢠⡟⠁⣠⡿ ⣰⣿⣿⣿⣷⡈⢋⣼⣿⣼⣿⠸⣿⣽⣧⣿⠸⣿⡿⢿⣦        ⣛⣛ ⢸⡇  ⣿   ⣿  ⢸⡇ ⢸ ⢸  ⣿⣭⣿
+⠏ ⣰⣿⠇ ⠿⠿⣿⣿⡸⠃⣼⠟⡉⢻⡟⡆⣿⣿⣿⣿ ⠿⣰⣦⡙⢷       ⣿⣿ ⢸⡇  ⣿   ⣿  ⢸⡇ ⢸ ⢸  ⣤⣤⣤
+ ⣰⣿⡟⣰⠃⡀  ⠈⠁ ⣡⣾⣿⠆ ⣧⣿⠇⠘⡏ ⢰⣹⣿⠃⠈       ⣿⣿ ⢸⡇  ⣿   ⣿  ⠸⠇ ⢸ ⠸  ⣿⣿⣿
+⢀⡿⠋⢰⣿⣼⡇   ⢀⣼⣿⡟⠉  ⢿⠇   ⠠⣿⣿⡇         ⣤⣤ ⢸⡇  ⣿   ⣿ ⣠⡿⢷⣤⣤⣤⣤⣿ ⠿⠿⠿
+⠘⠁ ⣿⣿⠋⣇ ⢰⣿⣌⣛⣛⣡⡀  ⠘   ⢰⣂⣛⣛⣑⣦        ⣿⣿ ⢸⡇  ⣿   ⣿ ⠈⠿⠟⠋⢉⠉⠉⠿ ⣿⣿⣿
+   ⢻⡇   ⠈⣍⠛⠛⠻⣿       ⢸⠿⠟⢛⡛⠟        ⠿⠿ ⢸⡇  ⣿   ⣿  ⢸⡇ ⢸ ⢸  ⣿⣿⣿
+    ⢧   ⢰⢟⣛⣛⡃         ⢰⣿⠿⣛⣀   ⢀⡀   ⣶⣶ ⢸⡇  ⣿   ⣿  ⢸⡇ ⢸ ⢸  ⣭⣭⣭
+       ⣰⣷⡿⢛⣭⣽⣄ ⠠⡄    ⣰⣷⣽⣾⢟⣯⣷⣤⣀⣀⣿⡆  ⣿⣿ ⢸⡇  ⣿   ⣿⣀⣠⣼⣧⣶⣾⠶⠾  ⣿⣿⣿
+      ⢰⣟⣛⣰⡿⣿⣿⣿⣶⣶⣿    ⣾⣭⣭⠬⢬⣝⣛⣛⣛⣛⣭⠇  ⠛⠛ ⢸⣧⣴⣶⣿⠶⠿⠛⠛⠉⠉        ⠉⠉⠉
+       ⠈⠉⠁⠙⠛⠓⠒⠒⠚⠋          ⠉⠉⠉⠉       ⠈⠉
+""".strip("\n").splitlines()
+
+# "o" marks the cells drawn in the door's colour (door, frame and ring); the rest is goblin.
+DOOR_MASK = r"""
+                                         oooooooooooooo
+                                       oooooooooooooooooo
+                                     oooooo  oooooo oooooo
+                                    oooo oooooo  ooooo oooo
+                                   oooo ooo   o  oo ooo oooo
+                                   ooo oooo   o  oo o o oooo
+                                   oo  oo o   o  oo o o  ooo
+                                   oo oo  o   o  oo o oo ooo
+                                   oo oo  o   o oooooooo ooo
+                                   oo oo  o   o  oo o oo ooo
+                                   oo ooooo   o  oo o o  ooo
+                                   o   oooo   o  oo o o  ooo
+                                         oooo o  oo o o  ooo
+                                      oo   oo o  oo o o  ooo
+                                   oo ooooooo o  oo o o  ooo
+                                   oo ooooo   o  oo o o  ooo
+                                   oo oo  o   o  oo o o  ooo
+                                   oo oo  o   o  oo o o  ooo
+                                   oo oo  o   o  oo o o  ooo
+                                   oo oo  o   o oooooooo ooo
+                                   oo oo  o   o oooooooo ooo
+                                   oo oo  o   o  oo o o  ooo
+                                   oo oo  o   o  oo o o  ooo
+                                   oo oo  o   ooooooooo  ooo
+                                   oo ooooooooooo        ooo
+                                      oo
 """.strip("\n").splitlines()
 
 TITLE_WIDE = r"""
@@ -65,24 +96,9 @@ Y88b  d88PY88..88P888 d88P888888888  888
  "Y8888P88 "Y88P" 88888P" 888888888  888
 """.strip("\n").splitlines()
 
-ART_WIDTH = 48
-DOOR_COLUMN = 36  # the door frame's left post; everything from here is the door
-# Motion lines around the knocking fist.
-KNOCK_CELLS = frozenset(
-    [(8, 29), (8, 30), (8, 31), (10, 28), (10, 29), (10, 30), (12, 30), (12, 31)]
-)
-
-
-def is_knock(row: int, col: int) -> bool:
-    return (row, col) in KNOCK_CELLS
-
-
-def is_peeker(row: int, col: int) -> bool:
-    """The face peeking round the door (rows 9 to 12) and its fingers on the door (13 to 16)."""
-    face = 9 <= row <= 12 and 38 <= col <= 43 and not (col == 43 and row in (9, 12))
-    fingers = 13 <= row <= 16 and 40 <= col <= 42
-    return face or fingers
+ART_WIDTH = 60
 
 
 def is_door(row: int, col: int) -> bool:
-    return col >= DOOR_COLUMN and not is_peeker(row, col)
+    line = DOOR_MASK[row] if row < len(DOOR_MASK) else ""
+    return col < len(line) and line[col] == "o"

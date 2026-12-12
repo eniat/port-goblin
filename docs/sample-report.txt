@@ -1,0 +1,212 @@
+PortGoblin 0.1.0 | Knocking on every door
+
+╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
+│ Mode      External | Cautious (-T3, min-rate 100)                                                                    │
+│ Targets   web.lab, fs01.lab, 127.0.0.5 (4 hosts)                                                                     │
+│ Live      4 hosts with open ports | 12 TCP open                                                                      │
+│ Duration  5m                                                                                                         │
+│ Results   1 critical | 1 high | 3 medium | 2 low | 1 info | 0 manual checks | 0 observations | 0 not assessed        │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+
+Overview   4 hosts with open ports, 8 findings
+                                                                                                                        
+  ID           Finding                                        127.0.0.2   127.0.0.3   127.0.0.4   127.0.0.5             
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────            
+  REDIS-001    Unauthenticated Redis                              ·           ·          CRIT         ·                 
+  TLS-001      Anonymous key exchange cipher suites offered       ·           ·          HIGH         ·                 
+  SSH-001      Weak SSH algorithms offered                       LOW         LOW         MED          ·                 
+  EXPOSE-001   Database service exposed to the internet           ·           ·          MED          ·                 
+  FTP-001      Anonymous FTP login allowed                        ·           ·          MED          ·                 
+  TLS-002      Legacy SSL or TLS protocols offered               LOW         LOW         LOW          ·                 
+  TLS-003      Self-signed TLS certificate                       LOW         LOW         LOW          ·                 
+  EXPOSE-002   SSH exposed to the internet                       INFO        INFO        INFO         ·                 
+                                                                                                                        
+               Manual checks                                      0           0           0           0                 
+               Not assessed                                       0           0           0           0                 
+               Open TCP/UDP                                      3/0         3/0         5/0         1/0                
+                                                                                                                        
+  No open ports    none  
+  Down or skipped  none  
+
+Findings across 4 hosts   1 critical | 1 high | 3 medium | 2 low | 1 info
+
+   CRITICAL   REDIS-001  Unauthenticated Redis   1 of 4 hosts
+    127.0.0.4:6379/tcp
+      Observed     INFO answered without authentication (Redis 7.0.15)                                                  
+      Why          Anyone who can reach the port can read and change all data, and Redis commands can often be used to  
+                   write files on the server.                                                                           
+      Fix          Set requirepass or ACL users, bind to trusted interfaces only, and keep protected-mode on.           
+      Reproduce    nmap -Pn -sV --script redis-info -p 6379 127.0.0.4                                                   
+                   redis-cli -h 127.0.0.4 -p 6379 INFO server                                                           
+
+   HIGH   TLS-001  Anonymous key exchange cipher suites offered   1 of 4 hosts
+    127.0.0.4:8443/tcp
+      Observed     TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA  
+                   (nmap: Anonymous key exchange, score capped at F)                                                    
+      Why          Anonymous suites do not authenticate the server, so anyone on the path can intercept.                
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.                                 
+      Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the        
+                   server's TLS configuration.                                                                          
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4     
+
+   MEDIUM   SSH-001  Weak SSH algorithms offered   3 of 4 hosts
+    127.0.0.4:22/tcp
+      Observed     1. MEDIUM SSH 1024-bit group key exchange offered: diffie-hellman-group1-sha1                        
+                   2. LOW SSH 64-bit block ciphers offered: 3des-cbc                                                    
+                   3. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
+                   4. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1                                   
+                   5. LOW SSH MD5 MACs offered: hmac-md5                                                                
+      Why          1. A 1024-bit Diffie-Hellman group with SHA-1 is below current minimums (RFC 9142).                  
+                   2. 64-bit block ciphers weaken over long sessions (birthday attacks such as SWEET32).                
+                   3. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.            
+                   4. Key exchange using SHA-1 is deprecated (RFC 9142).                                                
+                   5. MD5 is a broken hash and should not protect session integrity.                                    
+      Fix          1. Remove them from KexAlgorithms in sshd_config, then restart sshd.                                 
+                   2. Remove them from Ciphers in sshd_config, then restart sshd.                                       
+                   3. Remove them from Ciphers in sshd_config, then restart sshd.                                       
+                   4. Remove them from KexAlgorithms in sshd_config, then restart sshd.                                 
+                   5. Remove them from MACs in sshd_config, then restart sshd.                                          
+      Reproduce    nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.4                                                
+                   ssh -vv 127.0.0.4 -p 22  (shows offers)                                                              
+    2 hosts at LOW, same result
+      Observed     1. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
+                   2. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1                                   
+      Why          1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.            
+                   2. Key exchange using SHA-1 is deprecated (RFC 9142).                                                
+      Fix          1. Remove them from Ciphers in sshd_config, then restart sshd.                                       
+                   2. Remove them from KexAlgorithms in sshd_config, then restart sshd.                                 
+      127.0.0.2:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.2                                           
+      127.0.0.3:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.3                                           
+      Reproduce    ssh -vv <host> -p 22  (shows offers)                                                                 
+
+   MEDIUM   EXPOSE-001  Database service exposed to the internet   1 of 4 hosts
+    127.0.0.4:6379/tcp
+      Observed     TCP 6379 open, Redis key-value store 7.0.15                                                          
+      Why          Databases reachable from the internet are open to password guessing and to any unauthenticated       
+                   access or vulnerability in the server, and hold the data an attacker is after.                       
+      Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it   
+                   behind a VPN.                                                                                        
+      Reproduce    nmap -Pn -sV -p 6379 127.0.0.4                                                                       
+
+   MEDIUM   FTP-001  Anonymous FTP login allowed   1 of 4 hosts
+    127.0.0.4:21/tcp
+      Observed     anonymous login allowed; top-level names: pub, readme.txt                                            
+      Why          Anyone can log in without credentials and read whatever the FTP root exposes.                        
+      Fix          Disable anonymous login (for vsftpd: anonymous_enable=NO), or confirm the content is meant to be     
+                   public.                                                                                              
+      Reproduce    nmap -Pn -sV --script ftp-anon -p 21 127.0.0.4                                                       
+                   ftp 127.0.0.4 21  (user anonymous)                                                                   
+
+   LOW   TLS-002  Legacy SSL or TLS protocols offered   3 of 4 hosts, same result
+    Observed     1. LOW TLS 1.0 offered: TLSv1.0 accepted                                                               
+                 2. LOW TLS 1.1 offered: TLSv1.1 accepted                                                               
+    127.0.0.2:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.2  
+    127.0.0.3:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.3  
+    127.0.0.4:8443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443          
+                        127.0.0.4                                                                                       
+    Why          1. TLS 1.0 is deprecated (RFC 8996).                                                                   
+                 2. TLS 1.1 is deprecated (RFC 8996).                                                                   
+    Fix          Offer TLS 1.2 and 1.3 only.                                                                            
+
+   LOW   TLS-003  Self-signed TLS certificate   3 of 4 hosts
+    2 hosts, same result
+      Observed     subject and issuer commonName=web.lab/organizationName=Lab Ltd                                       
+      127.0.0.2:443/tcp  nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=web.lab' -p 443 127.0.0.2         
+      127.0.0.3:443/tcp  nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=web.lab' -p 443 127.0.0.3         
+    127.0.0.4:8443/tcp
+      Observed     subject and issuer commonName=fs01.lab                                                               
+      Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4             
+    Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which makes   
+                 interception easier. LOW because it is common on internal services.                                    
+    Fix          Use a certificate from a trusted (internal or public) CA.                                              
+
+   INFO   EXPOSE-002  SSH exposed to the internet   3 of 4 hosts, same result
+    Observed     TCP 22 open, OpenSSH 9.6p1 Ubuntu 3ubuntu13.20                                                         
+    127.0.0.2:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
+    127.0.0.3:22/tcp  nmap -Pn -sV -p 22 127.0.0.3                                                                      
+    127.0.0.4:22/tcp  nmap -Pn -sV -p 22 127.0.0.4                                                                      
+    Why          SSH is often exposed on purpose. Listed so the client can confirm each one is meant to be reachable    
+                 and uses keys rather than passwords.                                                                   
+    Fix          Confirm the exposure is intended. Allow only key authentication, or restrict source addresses.         
+
+Shared infrastructure   1 group
+
+╭─ Group 1: 127.0.0.2, 127.0.0.3 (web.lab) ────────────────────────────────────────────────────────────────────────────╮
+│ Same TLS certificate  443/tcp, SHA256:3D:C2:67:52:63:6...7F:27:99:07                                                 │
+│ Same SSH host key     22/tcp, ED25519 SHA256:r3f/XJEe8fX2z6Vaz8d/baxImZfQk7PEHloLzMAIyPI                             │
+│ Same hostname         web.lab resolves to them                                                                       │
+│ Likely                one server, or a cluster behind several addresses                                              │
+│ Findings              SSH-001 LOW (all, same result)                                                                 │
+│                       TLS-002 LOW (all, same result)                                                                 │
+│                       TLS-003 LOW (all, same result)                                                                 │
+│                       EXPOSE-002 INFO (all, same result)                                                             │
+╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
+  Certificate on 443/tcp  CN web.lab, O Lab Ltd | SAN web.lab, www.web.lab | self-signed | valid to 2027-12-09  
+
+Hosts   4 with open ports
+
+127.0.0.2  web.lab   Group 1
+  Open          TCP 22, 443, 2024                                       
+  Findings      SSH-001 LOW, TLS-002 LOW, TLS-003 LOW, EXPOSE-002 INFO  
+  Not assessed  nothing                                                 
+    Port       Service      Version                                                                                     
+    ──────────────────────────────────────────────────────────────────────────────────────                              
+    22/tcp     ssh          OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                                
+    443/tcp    ssl/https    nginx/1.24.0                                                                                
+    2024/tcp   tcpwrapped   -                                                                                           
+
+127.0.0.3  web.lab   Group 1
+  Open          TCP 22, 443, 2024                                       
+  Findings      SSH-001 LOW, TLS-002 LOW, TLS-003 LOW, EXPOSE-002 INFO  
+  Not assessed  nothing                                                 
+    Port       Service      Version                                                                                     
+    ──────────────────────────────────────────────────────────────────────────────────────                              
+    22/tcp     ssh          OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                                
+    443/tcp    ssl/https    nginx/1.24.0                                                                                
+    2024/tcp   tcpwrapped   -                                                                                           
+
+127.0.0.4  fs01.lab
+  Open          TCP 21, 22, 2024, 6379, 8443                                                                            
+  Findings      REDIS-001 CRIT, TLS-001 HIGH, SSH-001 MED, EXPOSE-001 MED, FTP-001 MED, TLS-002 LOW, TLS-003 LOW,       
+                EXPOSE-002 INFO                                                                                         
+  Not assessed  nothing                                                                                                 
+    Port       Service         Version                                                                                  
+    ─────────────────────────────────────────────────────────────────────────────────────────                           
+    21/tcp     ftp             vsftpd 3.0.5                                                                             
+    22/tcp     ssh             OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                             
+    2024/tcp   tcpwrapped      -                                                                                        
+    6379/tcp   redis           Redis key-value store 7.0.15                                                             
+    8443/tcp   ssl/https-alt   nginx/1.24.0                                                                             
+    Certificate on 8443/tcp  CN fs01.lab | self-signed | valid to 2027-12-09  
+
+127.0.0.5
+  Open          TCP 2024  
+  Findings      none      
+  Not assessed  nothing   
+    Port       Service      Version                                                                                     
+    ─────────────────────────────────                                                                                   
+    2024/tcp   tcpwrapped   -                                                                                           
+
+Services
+
+SSH (3)
+127.0.0.2:22
+127.0.0.3:22
+127.0.0.4:22
+
+Web (2)
+https://web.lab  (127.0.0.2, 127.0.0.3)
+https://fs01.lab:8443
+
+Databases (1)
+127.0.0.4:6379
+
+File sharing (1)
+127.0.0.4:21
+
+Other (tcpwrapped) (4)
+127.0.0.2:2024
+127.0.0.3:2024
+127.0.0.4:2024
+127.0.0.5:2024
+
