@@ -4,6 +4,19 @@ All notable changes to PortGoblin are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-12
+
+### Added
+
+- `--json FILE` on `scan`, `import` and `resume`: one document for the whole run in ProbeGoblin's layout (`tool`, `version`, `schema`, `generated`, `levels`, `targets`), plus `mode`, `scope`, `excluded`, `max_rate` and run-wide `findings`. One target per host with its ports and one module per check prefix; one finding per host and port with ProbeGoblin's fields plus a stable `check` key, `prefix`, `hosts`, `port`, `protocol`, `service` and CVE details. OK and NOT ASSESSED results are included.
+- `--html FILE` on the same commands: an offline report in ProbeGoblin's style, with filters by level, host, module and text, Copy buttons on reproduce commands, and for several hosts a By finding view (overview grid, each finding once with its hosts, shared infrastructure) beside a By host view.
+- Finding IDs are the same in the terminal, `--save`, `--json` and `--html` for the same run, and all of them pass through the same mask.
+- Example JSON and HTML reports in `docs/`.
+
+### Changed
+
+- An existing `--save` file is now handled as ProbeGoblin handles it: overwritten only when you answer `y`; with `--yes`, or when you answer `n`, the results go to a new name with the date and time added. Before, `--yes` stopped the run.
+
 ## [0.1.0] - 2026-12-12
 
 First release.
@@ -36,5 +49,6 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/eniat/port-goblin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eniat/port-goblin/releases/tag/v0.1.0

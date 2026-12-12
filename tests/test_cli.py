@@ -127,24 +127,36 @@ def test_tcp_only_and_udp_only_conflict(as_root, no_engine):
     assert result.exit_code == 2
 
 
-def test_save_existing_with_yes_exits_before_scan(tmp_path, as_root, no_engine):
+def test_save_existing_with_yes_uses_a_timestamped_name(tmp_path, as_root, no_engine):
     existing = tmp_path / "out.txt"
     existing.write_text("old")
     result = runner.invoke(
         cli.app, ["scan", "10.0.0.1", "--internal", "--yes", "--save", str(existing)]
     )
-    assert result.exit_code == 2
-    assert "already exists" in plain(result.output)
+    out = plain(result.output)
+    assert "out.txt exists. Results will be saved to" in out
+    assert re.search(r"out-\d{8}-\d{6}\.txt", re.sub(r"\s+", "", result.output))
     assert existing.read_text() == "old"
 
 
-def test_save_existing_declined(tmp_path, as_root, no_engine):
+def test_save_existing_declined_uses_a_timestamped_name(tmp_path, as_root, no_engine):
     existing = tmp_path / "out.txt"
     existing.write_text("old")
     result = runner.invoke(
-        cli.app, ["scan", "10.0.0.1", "--internal", "--save", str(existing)], input="n\n"
+        cli.app, ["scan", "10.0.0.1", "--internal", "--save", str(existing)], input="n\nn\n"
     )
-    assert result.exit_code == 2 and existing.read_text() == "old"
+    assert "Results will be saved to" in plain(result.output)
+    assert existing.read_text() == "old"
+
+
+def test_existing_json_is_overwritten_only_when_confirmed(tmp_path, as_root, no_engine):
+    existing = tmp_path / "out.json"
+    existing.write_text("old")
+    result = runner.invoke(
+        cli.app, ["scan", "10.0.0.1", "--internal", "--json", str(existing)], input="y\nn\n"
+    )
+    out = plain(result.output)
+    assert "out.json exists. Overwrite?" in out and "Results will be saved to" not in out
 
 
 def test_bad_target(as_root, no_engine):
@@ -166,6 +178,37 @@ def test_full_scan_saves_and_cleans_up(tmp_path, monkeypatch, as_root):
     assert "UDP open|filtered" in text
     runs_dir = tmp_path / "data" / "portgoblin" / "runs"
     assert list(runs_dir.iterdir()) == []
+
+
+def test_full_scan_writes_json_and_html(tmp_path, monkeypatch, as_root):
+    import json
+
+    fake = FakeRunner()
+    monkeypatch.setattr(cli, "NmapRunner", lambda *a, **k: fake)
+    save, data, page = tmp_path / "r.txt", tmp_path / "r.json", tmp_path / "r.html"
+    result = runner.invoke(
+        cli.app,
+        [
+            "scan",
+            "10.0.0.1-2",
+            "--internal",
+            "--yes",
+            "--no-color",
+            "--save",
+            str(save),
+            "--json",
+            str(data),
+            "--html",
+            str(page),
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    out = plain(result.output)
+    assert f"JSON saved to {data}" in out and f"HTML report saved to {page}" in out
+    document = json.loads(data.read_text())
+    assert document["tool"] == "PortGoblin" and document["mode"] == "internal"
+    assert {t["host"] for t in document["targets"]} >= {"10.0.0.1", "10.0.0.2"}
+    assert page.read_text().startswith("<!DOCTYPE html>")
 
 
 def test_interrupted_scan_keeps_workdir_and_prints_results(tmp_path, monkeypatch, as_root):

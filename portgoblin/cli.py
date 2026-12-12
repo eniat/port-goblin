@@ -6,6 +6,7 @@ import asyncio
 import os
 import shutil
 import subprocess
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
@@ -48,7 +49,7 @@ from portgoblin.intelligence.kev import KEV_URL, load_kev
 from portgoblin.intelligence.metasploit import INSTALL as INSTALL_MSF
 from portgoblin.intelligence.metasploit import MetasploitIndex
 from portgoblin.intelligence.nvd import NvdClient
-from portgoblin.output import terminal
+from portgoblin.output import export, terminal
 
 app = typer.Typer(
     add_completion=False,
@@ -101,26 +102,58 @@ def _load_config(console: Console) -> tuple[Config, str]:
     return config, str(path) if path else "built-in defaults"
 
 
-def _check_save_path(console: Console, save: Path | None, assume_yes: bool) -> None:
-    """Decide about an existing --save file before any traffic is sent."""
-    if save is None:
-        return
-    if not save.parent.exists():
-        raise _fail(console, f"Folder for --save does not exist: {save.parent}", 2)
-    if save.is_dir():
-        raise _fail(console, f"--save points at a folder: {save}", 2)
-    if save.exists():
-        if assume_yes:
-            raise _fail(
-                console,
-                f"{save} already exists. With --yes it is not overwritten: remove it or "
-                "choose another path.",
-                2,
-            )
-        if not preflight.confirm(
-            False, lambda _: console.input(f"{save} exists. Overwrite? [y/N] ")
-        ):
-            raise _fail(console, "Not overwriting. Choose another --save path.", 2)
+@dataclass
+class Outputs:
+    """Where the report is written besides the terminal: --save, --json and --html."""
+
+    save: Path | None = None
+    json: Path | None = None
+    html: Path | None = None
+
+    def label(self) -> str | None:
+        paths = [str(p) for p in (self.save, self.json, self.html) if p]
+        return ", ".join(paths) or None
+
+
+def timestamped(path: Path) -> Path:
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    return path.with_name(f"{path.stem}-{stamp}{path.suffix}")
+
+
+def _choose_path(console: Console, path: Path | None, assume_yes: bool, flag: str) -> Path | None:
+    """Decide about an existing output file before any traffic is sent.
+
+    An existing file is only overwritten when the tester says so. With --yes, or when they
+    say no, the results go to a new name with the date and time added."""
+    if path is None:
+        return None
+    if not path.parent.exists():
+        raise _fail(console, f"Folder for {flag} does not exist: {path.parent}", 2)
+    if path.is_dir():
+        raise _fail(console, f"{flag} points at a folder: {path}", 2)
+    if not path.exists():
+        return path
+    if not assume_yes and preflight.confirm(
+        False, lambda _: console.input(f"{path} exists. Overwrite? [y/N] ")
+    ):
+        return path
+    new = timestamped(path)
+    console.print(f"{escape(str(path))} exists. Results will be saved to {escape(str(new))}")
+    return new
+
+
+def _choose_outputs(
+    console: Console,
+    save: Path | None,
+    json_out: Path | None,
+    html_out: Path | None,
+    assume_yes: bool,
+) -> Outputs:
+    return Outputs(
+        _choose_path(console, save, assume_yes, "--save"),
+        _choose_path(console, json_out, assume_yes, "--json"),
+        _choose_path(console, html_out, assume_yes, "--html"),
+    )
 
 
 def _intel_label(no_intel: bool) -> str:
@@ -224,18 +257,26 @@ def _scan_report(
     )
 
 
-def _output(console: Console, report: Report, save: Path | None, verbose: bool) -> None:
+def _write(console: Console, path: Path, text: str, what: str) -> None:
+    try:
+        path.write_text(text, encoding="utf-8")
+        console.print(f"{what} {escape(str(path))}")
+    except OSError as exc:
+        console.print(f"[red]Could not save to {escape(str(path))}: {exc.strerror}[/red]")
+
+
+def _output(console: Console, report: Report, outputs: Outputs, verbose: bool) -> None:
     console.print()
     terminal.render_report(console, report, verbose)
-    if save:
-        try:
-            terminal.save_report(save, report, verbose)
-            console.print(f"Saved to {escape(str(save))}")
-        except OSError as exc:
-            console.print(f"[red]Could not save to {escape(str(save))}: {exc.strerror}[/red]")
+    if outputs.save:
+        _write(console, outputs.save, terminal.report_text(report, verbose), "Saved to")
+    if outputs.json:
+        _write(console, outputs.json, export.to_json(report), "JSON saved to")
+    if outputs.html:
+        _write(console, outputs.html, export.to_html(report), "HTML report saved to")
 
 
-def _execute(console: Console, engine: Engine, save: Path | None, verbose: bool) -> None:
+def _execute(console: Console, engine: Engine, outputs: Outputs, verbose: bool) -> None:
     followups: FollowUps | None = None
     intel: IntelResult | None = None
     try:
@@ -258,20 +299,20 @@ def _execute(console: Console, engine: Engine, save: Path | None, verbose: bool)
         engine.state.status = RunStatus.INTERRUPTED
         engine.save_state()
         report = _scan_report(engine, engine.collect(tolerant=True), True, followups)
-        _output(console, report, save, verbose)
+        _output(console, report, outputs, verbose)
         console.print(f"Working directory kept: {escape(str(engine.workdir))}")
         console.print(f"Resume with: portgoblin resume {engine.state.run_id}")
         raise typer.Exit(EXIT_INTERRUPTED) from None
     except NmapError as exc:
         console.print(f"[red]Scan stopped:[/red] {escape(str(exc))}")
         report = _scan_report(engine, engine.collect(tolerant=True), True, followups)
-        _output(console, report, save, verbose)
+        _output(console, report, outputs, verbose)
         console.print(f"Working directory kept: {escape(str(engine.workdir))}")
         console.print(f"Resume with: portgoblin resume {engine.state.run_id}")
         raise typer.Exit(1) from None
 
     report = _scan_report(engine, result, False, followups, intel)
-    _output(console, report, save, verbose)
+    _output(console, report, outputs, verbose)
     if engine.state.keep_raw:
         copied = engine.keep_raw_files(Path(engine.state.keep_raw))
         console.print(
@@ -334,6 +375,12 @@ def scan(
     save: Path | None = typer.Option(
         None, "--save", metavar="FILE", help="Also write the output as plain text."
     ),
+    json_out: Path | None = typer.Option(
+        None, "--json", metavar="FILE", help="Also write the results as JSON."
+    ),
+    html_out: Path | None = typer.Option(
+        None, "--html", metavar="FILE", help="Also write an HTML report."
+    ),
     keep_raw: Path | None = typer.Option(
         None,
         "--keep-raw",
@@ -365,7 +412,7 @@ def scan(
     except TargetError as exc:
         raise _fail(console, str(exc), 2) from exc
 
-    _check_save_path(console, save, yes)
+    outputs = _choose_outputs(console, save, json_out, html_out, yes)
     mode = Mode.INTERNAL if internal else Mode.EXTERNAL
     options = ScanOptions(
         mode=mode,
@@ -393,9 +440,7 @@ def scan(
     plan.source = preflight.source_address(target_set.ips[0])
     checks = "No (--no-checks)" if no_checks else "Yes (read-only, one attempt per service)"
     terminal.art_banner(console)
-    terminal.render_preflight(
-        console, plan, checks, str(save) if save else None, _intel_label(no_intel)
-    )
+    terminal.render_preflight(console, plan, checks, outputs.label(), _intel_label(no_intel))
     if not any(t.name == "nmap" and t.found for t in tools):
         raise _fail(console, f"nmap is not installed ({preflight.INSTALL['nmap']})")
     if not preflight.confirm(yes, console.input):
@@ -408,16 +453,24 @@ def scan(
         options,
         config,
         NmapRunner(config.scan.interrupt_grace_seconds),
-        save_path=str(save) if save else None,
+        save_path=str(outputs.save) if outputs.save else None,
         keep_raw=str(keep_raw) if keep_raw else None,
+        json_path=str(outputs.json) if outputs.json else None,
+        html_path=str(outputs.html) if outputs.html else None,
     )
     console.print(f"Run {engine.state.run_id} started")
-    _execute(console, engine, save, verbose)
+    _execute(console, engine, outputs, verbose)
 
 
 @app.command()
 def resume(
     run_id: str = typer.Argument(..., metavar="RUN_ID", help="Run ID from portgoblin runs."),
+    json_out: Path | None = typer.Option(
+        None, "--json", metavar="FILE", help="Also write the results as JSON."
+    ),
+    html_out: Path | None = typer.Option(
+        None, "--html", metavar="FILE", help="Also write an HTML report."
+    ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the Proceed? prompt."),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show every port per host."),
     no_color: bool = typer.Option(False, "--no-color", help="Plain output with no colour."),
@@ -443,9 +496,18 @@ def resume(
     if not preflight.confirm(yes, console.input):
         console.print("Stopped. No traffic was sent.")
         raise typer.Exit(1)
-    # The --save file of an interrupted run belongs to that run, so it is overwritten.
-    save = Path(state.save_path) if state.save_path else None
-    _execute(console, engine, save, verbose)
+    # The output files of an interrupted run belong to that run, so they are overwritten.
+    # --json and --html given now add to (or replace) the ones chosen at the start.
+    outputs = Outputs(
+        Path(state.save_path) if state.save_path else None,
+        _choose_path(console, json_out, yes, "--json") if json_out else None,
+        _choose_path(console, html_out, yes, "--html") if html_out else None,
+    )
+    if outputs.json is None and state.json_path:
+        outputs.json = Path(state.json_path)
+    if outputs.html is None and state.html_path:
+        outputs.html = Path(state.html_path)
+    _execute(console, engine, outputs, verbose)
 
 
 @app.command("import")
@@ -459,6 +521,12 @@ def import_(
     ),
     save: Path | None = typer.Option(
         None, "--save", metavar="FILE", help="Also write the output as plain text."
+    ),
+    json_out: Path | None = typer.Option(
+        None, "--json", metavar="FILE", help="Also write the results as JSON."
+    ),
+    html_out: Path | None = typer.Option(
+        None, "--html", metavar="FILE", help="Also write an HTML report."
     ),
     internal: bool = typer.Option(
         False, "--internal", help="The scan was internal: no exposure or provider findings."
@@ -479,7 +547,7 @@ def import_(
     """Analyse existing nmap XML files instead of scanning."""
     console = terminal.make_console(no_color)
     terminal.art_banner(console)
-    _check_save_path(console, save, yes)
+    outputs = _choose_outputs(console, save, json_out, html_out, yes)
     result = parse_many(files)
     if not result.hosts and len(result.parse_errors) == len(files):
         for error in result.parse_errors:
@@ -517,7 +585,7 @@ def import_(
         intel_missing=intel.missing if intel else [],
         intel_notes=intel.notes if intel else [],
     )
-    _output(console, report, save, verbose)
+    _output(console, report, outputs, verbose)
     if followups and followups.interrupted:
         raise typer.Exit(EXIT_INTERRUPTED)
 

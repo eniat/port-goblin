@@ -97,6 +97,8 @@ class RunState(BaseModel):
     elapsed_seconds: float = 0.0
     error: str | None = None
     save_path: str | None = None
+    json_path: str | None = None
+    html_path: str | None = None
     keep_raw: str | None = None
 
 
@@ -194,6 +196,8 @@ class Engine:
         reporter: Reporter | None = None,
         save_path: str | None = None,
         keep_raw: str | None = None,
+        json_path: str | None = None,
+        html_path: str | None = None,
     ) -> Engine:
         run_id = new_run_id()
         workdir = base / run_id
@@ -233,6 +237,8 @@ class Engine:
             excluded_ips=list(target_set.excluded_ips),
             chunks=chunk_states,
             save_path=save_path,
+            json_path=json_path,
+            html_path=html_path,
             keep_raw=keep_raw,
         )
         engine = cls(workdir, state, config, runner, reporter)

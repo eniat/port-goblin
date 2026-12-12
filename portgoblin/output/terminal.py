@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import ipaddress
+import os
 import time
 from pathlib import Path
 
@@ -801,6 +802,18 @@ def render_report(console: Console, report: Report, verbose: bool = False) -> No
         _check_log(console, report)
 
 
+MASKED = "<masked>"
+
+
+def mask_secrets(text: str) -> str:
+    """Hide secrets PortGoblin holds. The only one is NVD_API_KEY, which no check or finding
+    ever writes, so this is a guard: --save, --json and --html all pass through it."""
+    key = os.environ.get("NVD_API_KEY")
+    if key and len(key) >= 8 and key in text:
+        text = text.replace(key, MASKED)
+    return text
+
+
 def report_text(report: Report, verbose: bool = False, width: int = 120) -> str:
     """The report as plain text with no ANSI codes, for --save."""
     buffer = io.StringIO()
@@ -808,7 +821,7 @@ def report_text(report: Report, verbose: bool = False, width: int = 120) -> str:
         file=buffer, width=width, color_system=None, force_terminal=False, highlight=False
     )
     render_report(console, report, verbose)
-    return buffer.getvalue()
+    return mask_secrets(buffer.getvalue())
 
 
 def save_report(path: Path, report: Report, verbose: bool = False) -> None:

@@ -15,7 +15,7 @@ nmap scanning and triage for authorised infrastructure tests, built for external
 
 ![Findings with the hosts they affect, evidence, fix and reproduce commands](docs/images/terminal-findings.png)
 
-An example saved report from a lab of four hosts, two of them sharing a certificate and SSH key, is in [docs/sample-report.txt](docs/sample-report.txt).
+Example reports from a lab of four hosts, two of them sharing a certificate and SSH key: [text](docs/sample-report.txt), [JSON](docs/sample-report.json) and [HTML](docs/sample-report.html) (download it and open it in a browser).
 
 ## Install on Kali
 
@@ -59,7 +59,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --save results.txt
 ```
 
 ```bash
-portgoblin import full-tcp.xml --save results.txt
+portgoblin import full-tcp.xml --save results.txt --json results.json --html report.html
 ```
 
 ```bash
@@ -70,6 +70,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --exclude-file exclude.txt --m
 - Pre-flight lists every address, the timing and what will be sent, warns about CDN, shared hosting and non-public addresses, then asks `Proceed? [y/N]` before any traffic.
 - External is the default: no host discovery (`-Pn`), plus findings for services exposed to the internet. `--internal` is for internal networks.
 - `import` reads nmap XML you already have; follow-up checks still ask before contacting the hosts.
+- `--save` (text), `--json` and `--html` write one file each for the whole run, with the same finding IDs. The JSON has the same layout as ProbeGoblin's, and the HTML report works offline with filters and a By finding view: [Reports](docs/usage.md#reports).
 - Every option, scope rules, reading the results, version intelligence and running from a VPS: [docs/usage.md](docs/usage.md).
 
 ## Checks

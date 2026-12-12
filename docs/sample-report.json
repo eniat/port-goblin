@@ -1,0 +1,756 @@
+{
+  "tool": "PortGoblin",
+  "version": "0.1.1",
+  "schema": 1,
+  "generated": "2026-12-12T22:49:45+00:00",
+  "levels": [
+    "critical",
+    "high",
+    "medium",
+    "low",
+    "info",
+    "manual_check",
+    "observation",
+    "not_assessed",
+    "ok"
+  ],
+  "mode": "external",
+  "scope": [
+    "127.0.0.2",
+    "127.0.0.3",
+    "127.0.0.4",
+    "127.0.0.5"
+  ],
+  "excluded": [],
+  "max_rate": null,
+  "targets": [
+    {
+      "target": "web.lab",
+      "host": "127.0.0.2",
+      "ips": [
+        "127.0.0.2"
+      ],
+      "hostnames": [
+        "web.lab"
+      ],
+      "skipped_reason": null,
+      "counts": {
+        "low": 3,
+        "info": 1
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 22,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1 Ubuntu 3ubuntu13.20",
+            "cpes": [
+              "cpe:/a:openbsd:openssh:9.6p1",
+              "cpe:/o:linux:linux_kernel"
+            ]
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 443,
+          "state": "open",
+          "service": {
+            "name": "https",
+            "product": "nginx/1.24.0 ",
+            "version": null,
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 2024,
+          "state": "open",
+          "service": {
+            "name": "tcpwrapped",
+            "product": null,
+            "version": null,
+            "cpes": []
+          }
+        }
+      ],
+      "modules": [
+        {
+          "module": "EXPOSE",
+          "findings": [
+            {
+              "finding_id": "EXPOSE-002",
+              "title": "SSH exposed to the internet",
+              "status": "info",
+              "affected_url": "127.0.0.2:22",
+              "observed": "TCP 22 open, OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "expected": null,
+              "why_it_matters": "SSH is often exposed on purpose. Listed so the client can confirm each one is meant to be reachable and uses keys rather than passwords.",
+              "remediation": "Confirm the exposure is intended. Allow only key authentication, or restrict source addresses.",
+              "reproduce": [
+                "nmap -Pn -sV -p 22 127.0.0.2"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/ssh-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "127.0.0.2:22",
+                "127.0.0.3:22",
+                "127.0.0.4:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "SSH",
+          "findings": [
+            {
+              "finding_id": "SSH-001",
+              "title": "Weak SSH algorithms offered",
+              "status": "low",
+              "affected_url": "127.0.0.2:22",
+              "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc\n2. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1",
+              "expected": null,
+              "why_it_matters": "1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\n2. Key exchange using SHA-1 is deprecated (RFC 9142).",
+              "remediation": "1. Remove them from Ciphers in sshd_config, then restart sshd.\n2. Remove them from KexAlgorithms in sshd_config, then restart sshd.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.2",
+                "ssh -vv 127.0.0.2 -p 22  (shows offers)"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ssh2-enum-algos.html",
+                "https://www.rfc-editor.org/rfc/rfc9142",
+                "https://www.rfc-editor.org/rfc/rfc8758"
+              ],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "127.0.0.2:22",
+                "127.0.0.3:22",
+                "127.0.0.4:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-002",
+              "title": "Legacy SSL or TLS protocols offered",
+              "status": "low",
+              "affected_url": "127.0.0.2:443",
+              "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
+              "expected": null,
+              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "remediation": "Offer TLS 1.2 and 1.3 only.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.2"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://www.rfc-editor.org/rfc/rfc8996",
+                "https://www.rfc-editor.org/rfc/rfc7568",
+                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
+              ],
+              "check": "tls/legacy-ssl-or-tls-protocols-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            },
+            {
+              "finding_id": "TLS-003",
+              "title": "Self-signed TLS certificate",
+              "status": "low",
+              "affected_url": "127.0.0.2:443",
+              "observed": "subject and issuer commonName=web.lab/organizationName=Lab Ltd",
+              "expected": null,
+              "why_it_matters": "Clients cannot verify the server, so they must trust it on first use or ignore warnings, which makes interception easier. LOW because it is common on internal services.",
+              "remediation": "Use a certificate from a trusted (internal or public) CA.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=web.lab' -p 443 127.0.0.2"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/self-signed-tls-certificate",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            }
+          ],
+          "tables": []
+        }
+      ]
+    },
+    {
+      "target": "web.lab",
+      "host": "127.0.0.3",
+      "ips": [
+        "127.0.0.3"
+      ],
+      "hostnames": [
+        "web.lab"
+      ],
+      "skipped_reason": null,
+      "counts": {
+        "low": 3,
+        "info": 1
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 22,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1 Ubuntu 3ubuntu13.20",
+            "cpes": [
+              "cpe:/a:openbsd:openssh:9.6p1",
+              "cpe:/o:linux:linux_kernel"
+            ]
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 443,
+          "state": "open",
+          "service": {
+            "name": "https",
+            "product": "nginx/1.24.0 ",
+            "version": null,
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 2024,
+          "state": "open",
+          "service": {
+            "name": "tcpwrapped",
+            "product": null,
+            "version": null,
+            "cpes": []
+          }
+        }
+      ],
+      "modules": [
+        {
+          "module": "EXPOSE",
+          "findings": [
+            {
+              "finding_id": "EXPOSE-002",
+              "title": "SSH exposed to the internet",
+              "status": "info",
+              "affected_url": "127.0.0.3:22",
+              "observed": "TCP 22 open, OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "expected": null,
+              "why_it_matters": "SSH is often exposed on purpose. Listed so the client can confirm each one is meant to be reachable and uses keys rather than passwords.",
+              "remediation": "Confirm the exposure is intended. Allow only key authentication, or restrict source addresses.",
+              "reproduce": [
+                "nmap -Pn -sV -p 22 127.0.0.3"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/ssh-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "127.0.0.2:22",
+                "127.0.0.3:22",
+                "127.0.0.4:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "SSH",
+          "findings": [
+            {
+              "finding_id": "SSH-001",
+              "title": "Weak SSH algorithms offered",
+              "status": "low",
+              "affected_url": "127.0.0.3:22",
+              "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc\n2. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1",
+              "expected": null,
+              "why_it_matters": "1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\n2. Key exchange using SHA-1 is deprecated (RFC 9142).",
+              "remediation": "1. Remove them from Ciphers in sshd_config, then restart sshd.\n2. Remove them from KexAlgorithms in sshd_config, then restart sshd.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.3",
+                "ssh -vv 127.0.0.3 -p 22  (shows offers)"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ssh2-enum-algos.html",
+                "https://www.rfc-editor.org/rfc/rfc9142",
+                "https://www.rfc-editor.org/rfc/rfc8758"
+              ],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "127.0.0.2:22",
+                "127.0.0.3:22",
+                "127.0.0.4:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-002",
+              "title": "Legacy SSL or TLS protocols offered",
+              "status": "low",
+              "affected_url": "127.0.0.3:443",
+              "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
+              "expected": null,
+              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "remediation": "Offer TLS 1.2 and 1.3 only.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.3"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://www.rfc-editor.org/rfc/rfc8996",
+                "https://www.rfc-editor.org/rfc/rfc7568",
+                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
+              ],
+              "check": "tls/legacy-ssl-or-tls-protocols-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            },
+            {
+              "finding_id": "TLS-003",
+              "title": "Self-signed TLS certificate",
+              "status": "low",
+              "affected_url": "127.0.0.3:443",
+              "observed": "subject and issuer commonName=web.lab/organizationName=Lab Ltd",
+              "expected": null,
+              "why_it_matters": "Clients cannot verify the server, so they must trust it on first use or ignore warnings, which makes interception easier. LOW because it is common on internal services.",
+              "remediation": "Use a certificate from a trusted (internal or public) CA.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=web.lab' -p 443 127.0.0.3"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/self-signed-tls-certificate",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            }
+          ],
+          "tables": []
+        }
+      ]
+    },
+    {
+      "target": "fs01.lab",
+      "host": "127.0.0.4",
+      "ips": [
+        "127.0.0.4"
+      ],
+      "hostnames": [
+        "fs01.lab"
+      ],
+      "skipped_reason": null,
+      "counts": {
+        "critical": 1,
+        "high": 1,
+        "medium": 3,
+        "low": 2,
+        "info": 1
+      },
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 21,
+          "state": "open",
+          "service": {
+            "name": "ftp",
+            "product": "vsftpd",
+            "version": "3.0.5",
+            "cpes": [
+              "cpe:/a:vsftpd:vsftpd:3.0.5"
+            ]
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 22,
+          "state": "open",
+          "service": {
+            "name": "ssh",
+            "product": "OpenSSH",
+            "version": "9.6p1 Ubuntu 3ubuntu13.20",
+            "cpes": [
+              "cpe:/a:openbsd:openssh:9.6p1",
+              "cpe:/o:linux:linux_kernel"
+            ]
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 2024,
+          "state": "open",
+          "service": {
+            "name": "tcpwrapped",
+            "product": null,
+            "version": null,
+            "cpes": []
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 6379,
+          "state": "open",
+          "service": {
+            "name": "redis",
+            "product": "Redis key-value store",
+            "version": "7.0.15",
+            "cpes": [
+              "cpe:/a:redislabs:redis:7.0.15"
+            ]
+          }
+        },
+        {
+          "protocol": "tcp",
+          "portid": 8443,
+          "state": "open",
+          "service": {
+            "name": "https-alt",
+            "product": "nginx/1.24.0 ",
+            "version": null,
+            "cpes": []
+          }
+        }
+      ],
+      "modules": [
+        {
+          "module": "EXPOSE",
+          "findings": [
+            {
+              "finding_id": "EXPOSE-001",
+              "title": "Database service exposed to the internet",
+              "status": "medium",
+              "affected_url": "127.0.0.4:6379",
+              "observed": "TCP 6379 open, Redis key-value store 7.0.15",
+              "expected": null,
+              "why_it_matters": "Databases reachable from the internet are open to password guessing and to any unauthenticated access or vulnerability in the server, and hold the data an attacker is after.",
+              "remediation": "Remove the service from the internet: allow only known source addresses at the firewall, or put it behind a VPN.",
+              "reproduce": [
+                "nmap -Pn -sV -p 6379 127.0.0.4"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/database-service-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "127.0.0.4:6379"
+              ],
+              "port": 6379,
+              "protocol": "tcp",
+              "service": "Redis key-value store 7.0.15",
+              "cves": []
+            },
+            {
+              "finding_id": "EXPOSE-002",
+              "title": "SSH exposed to the internet",
+              "status": "info",
+              "affected_url": "127.0.0.4:22",
+              "observed": "TCP 22 open, OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "expected": null,
+              "why_it_matters": "SSH is often exposed on purpose. Listed so the client can confirm each one is meant to be reachable and uses keys rather than passwords.",
+              "remediation": "Confirm the exposure is intended. Allow only key authentication, or restrict source addresses.",
+              "reproduce": [
+                "nmap -Pn -sV -p 22 127.0.0.4"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "external-exposure/ssh-exposed-to-the-internet",
+              "prefix": "EXPOSE",
+              "hosts": [
+                "127.0.0.2:22",
+                "127.0.0.3:22",
+                "127.0.0.4:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "FTP",
+          "findings": [
+            {
+              "finding_id": "FTP-001",
+              "title": "Anonymous FTP login allowed",
+              "status": "medium",
+              "affected_url": "127.0.0.4:21",
+              "observed": "anonymous login allowed; top-level names: pub, readme.txt",
+              "expected": null,
+              "why_it_matters": "Anyone can log in without credentials and read whatever the FTP root exposes.",
+              "remediation": "Disable anonymous login (for vsftpd: anonymous_enable=NO), or confirm the content is meant to be public.",
+              "reproduce": [
+                "nmap -Pn -sV --script ftp-anon -p 21 127.0.0.4",
+                "ftp 127.0.0.4 21  (user anonymous)"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ftp-anon.html"
+              ],
+              "check": "ftp-anonymous/anonymous-ftp-login-allowed",
+              "prefix": "FTP",
+              "hosts": [
+                "127.0.0.4:21"
+              ],
+              "port": 21,
+              "protocol": "tcp",
+              "service": "vsftpd 3.0.5",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "REDIS",
+          "findings": [
+            {
+              "finding_id": "REDIS-001",
+              "title": "Unauthenticated Redis",
+              "status": "critical",
+              "affected_url": "127.0.0.4:6379",
+              "observed": "INFO answered without authentication (Redis 7.0.15)",
+              "expected": null,
+              "why_it_matters": "Anyone who can reach the port can read and change all data, and Redis commands can often be used to write files on the server.",
+              "remediation": "Set requirepass or ACL users, bind to trusted interfaces only, and keep protected-mode on.",
+              "reproduce": [
+                "nmap -Pn -sV --script redis-info -p 6379 127.0.0.4",
+                "redis-cli -h 127.0.0.4 -p 6379 INFO server"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/redis-info.html"
+              ],
+              "check": "redis-auth/unauthenticated-redis",
+              "prefix": "REDIS",
+              "hosts": [
+                "127.0.0.4:6379"
+              ],
+              "port": 6379,
+              "protocol": "tcp",
+              "service": "Redis key-value store 7.0.15",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "SSH",
+          "findings": [
+            {
+              "finding_id": "SSH-001",
+              "title": "Weak SSH algorithms offered",
+              "status": "medium",
+              "affected_url": "127.0.0.4:22",
+              "observed": "1. MEDIUM SSH 1024-bit group key exchange offered: diffie-hellman-group1-sha1\n2. LOW SSH 64-bit block ciphers offered: 3des-cbc\n3. LOW SSH CBC mode ciphers offered: aes128-cbc\n4. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1\n5. LOW SSH MD5 MACs offered: hmac-md5",
+              "expected": null,
+              "why_it_matters": "1. A 1024-bit Diffie-Hellman group with SHA-1 is below current minimums (RFC 9142).\n2. 64-bit block ciphers weaken over long sessions (birthday attacks such as SWEET32).\n3. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\n4. Key exchange using SHA-1 is deprecated (RFC 9142).\n5. MD5 is a broken hash and should not protect session integrity.",
+              "remediation": "1. Remove them from KexAlgorithms in sshd_config, then restart sshd.\n2. Remove them from Ciphers in sshd_config, then restart sshd.\n3. Remove them from Ciphers in sshd_config, then restart sshd.\n4. Remove them from KexAlgorithms in sshd_config, then restart sshd.\n5. Remove them from MACs in sshd_config, then restart sshd.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.4",
+                "ssh -vv 127.0.0.4 -p 22  (shows offers)"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ssh2-enum-algos.html",
+                "https://www.rfc-editor.org/rfc/rfc9142",
+                "https://www.rfc-editor.org/rfc/rfc8758"
+              ],
+              "check": "ssh-algorithms/weak-ssh-algorithms-offered",
+              "prefix": "SSH",
+              "hosts": [
+                "127.0.0.2:22",
+                "127.0.0.3:22",
+                "127.0.0.4:22"
+              ],
+              "port": 22,
+              "protocol": "tcp",
+              "service": "OpenSSH 9.6p1 Ubuntu 3ubuntu13.20",
+              "cves": []
+            }
+          ],
+          "tables": []
+        },
+        {
+          "module": "TLS",
+          "findings": [
+            {
+              "finding_id": "TLS-001",
+              "title": "Anonymous key exchange cipher suites offered",
+              "status": "high",
+              "affected_url": "127.0.0.4:8443",
+              "observed": "TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA (nmap: Anonymous key exchange, score capped at F)",
+              "expected": null,
+              "why_it_matters": "Anonymous suites do not authenticate the server, so anyone on the path can intercept.\nRating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.",
+              "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
+              ],
+              "check": "tls/anonymous-key-exchange-cipher-suites-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.4:8443"
+              ],
+              "port": 8443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            },
+            {
+              "finding_id": "TLS-002",
+              "title": "Legacy SSL or TLS protocols offered",
+              "status": "low",
+              "affected_url": "127.0.0.4:8443",
+              "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
+              "expected": null,
+              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "remediation": "Offer TLS 1.2 and 1.3 only.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://www.rfc-editor.org/rfc/rfc8996",
+                "https://www.rfc-editor.org/rfc/rfc7568",
+                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
+              ],
+              "check": "tls/legacy-ssl-or-tls-protocols-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
+              ],
+              "port": 8443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            },
+            {
+              "finding_id": "TLS-003",
+              "title": "Self-signed TLS certificate",
+              "status": "low",
+              "affected_url": "127.0.0.4:8443",
+              "observed": "subject and issuer commonName=fs01.lab",
+              "expected": null,
+              "why_it_matters": "Clients cannot verify the server, so they must trust it on first use or ignore warnings, which makes interception easier. LOW because it is common on internal services.",
+              "remediation": "Use a certificate from a trusted (internal or public) CA.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4"
+              ],
+              "manual_steps": [],
+              "references": [],
+              "check": "tls/self-signed-tls-certificate",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
+              ],
+              "port": 8443,
+              "protocol": "tcp",
+              "service": "nginx/1.24.0 ",
+              "cves": []
+            }
+          ],
+          "tables": []
+        }
+      ]
+    },
+    {
+      "target": "127.0.0.5",
+      "host": "127.0.0.5",
+      "ips": [
+        "127.0.0.5"
+      ],
+      "hostnames": [],
+      "skipped_reason": null,
+      "counts": {},
+      "ports": [
+        {
+          "protocol": "tcp",
+          "portid": 2024,
+          "state": "open",
+          "service": {
+            "name": "tcpwrapped",
+            "product": null,
+            "version": null,
+            "cpes": []
+          }
+        }
+      ],
+      "modules": []
+    }
+  ],
+  "findings": []
+}

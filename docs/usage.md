@@ -329,10 +329,33 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --no-intel --save results.txt
     - searchsploit's `--json` output has not been checked on Kali. Run `searchsploit --json vsftpd 2.3.4` once to confirm it.
     - If NVD cannot be reached at all, PortGoblin stops asking it after the first failure and uses cached answers and searchsploit for the rest, as above.
 
+## Reports
+
+```bash
+sudo "$(command -v portgoblin)" scan -f scope.txt --save results.txt --json results.json --html report.html
+```
+
+```bash
+portgoblin import full-tcp.xml --json results.json --html report.html
+```
+
+- `--save`, `--json` and `--html` work on `scan`, `import` and `resume`, and can be used together. Each is one file for the whole run.
+- Finding IDs are the same in all three and in the terminal for the same run.
+- All three pass through the same mask, so nothing is in the JSON or HTML that `--save` would hide. The only secret PortGoblin holds is `NVD_API_KEY`, which no output ever contains.
+- **HTML:** one page that opens offline, with no outside fonts or scripts and a Content-Security-Policy that allows only its own script. Filters by level, host, module and text; Copy buttons on reproduce commands; for several hosts, a By finding view (overview grid, each finding once with its hosts, shared infrastructure) and a By host view.
+- **JSON:** the same layout as ProbeGoblin's `--json`, so one parser can read both:
+    - Top level: `tool` (`"PortGoblin"`), `version`, `schema` (`1`), `generated` (UTC), `levels` (worst first), then `mode`, `scope`, `excluded`, `max_rate` (the `--max-rate` the run kept to, or `null`), `targets`, and `findings` for results about the run itself that name no host (a lookup source that did not answer).
+    - One entry in `targets` per host: `target` (the scope name or the address), `host`, `ips`, `hostnames`, `skipped_reason` (down or excluded, otherwise `null`), `counts` per level, `ports` (protocol, port, state, service name, product, version and CPEs), and `modules`.
+    - One module per check prefix (`SSH`, `TLS`, `VER` and so on), each `{"module", "findings", "tables"}`. `VER` carries the host's Vulnerable versions table.
+    - One finding per host and port, with ProbeGoblin's fields: `finding_id`, `title`, `status`, `affected_url` (`host:port`, or the host), `observed` (that host's own lines), `expected` (always `null`), `why_it_matters`, `remediation`, `reproduce`, `manual_steps`, `references`.
+    - Then PortGoblin's own: `check` (a stable key such as `tls/self-signed-tls-certificate` that never holds a host, port or version), `prefix`, `hosts` (every `host:port` the finding affects), `port`, `protocol`, `service`, and `cves` (`cve`, `cvss`, `epss`, `kev`, `exploitdb`, `metasploit`) for version findings.
+    - OK and NOT ASSESSED results are included.
+
 ## Commands and options
 
 ```bash
 sudo "$(command -v portgoblin)" scan -f scope.txt --save results.txt
+sudo "$(command -v portgoblin)" scan -f scope.txt --save results.txt --json results.json --html report.html
 sudo "$(command -v portgoblin)" scan 203.0.113.10 --tcp-only
 sudo "$(command -v portgoblin)" scan -f scope.txt --exclude-file exclude.txt --max-rate 200
 portgoblin import full-tcp.xml udp.xml --save results.txt
@@ -358,12 +381,17 @@ portgoblin --version
 | `--max-rate PPS` | nmap `--max-rate` on every nmap call, follow-up checks included. Also lowers `--rate` to match. |
 | `--no-checks` | Skip follow-up checks. |
 | `--no-intel` | Skip version intelligence. |
-| `--save FILE` | Also write the report as plain text. Asks before overwriting; with `--yes` an existing file stops the run before any traffic. |
+| `--save FILE` | Also write the report as plain text. |
+| `--json FILE` | Also write the results as JSON (see [Reports](#reports)). |
+| `--html FILE` | Also write an HTML report that works offline (see [Reports](#reports)). |
 | `--keep-raw DIR` | Copy the raw nmap files there before the working directory is deleted. |
 | `-y`, `--yes` | Skip `Proceed? [y/N]`. |
 | `-v`, `--verbose` | Every port with its CPE, every CVE, every observed line, references, and the log of what each check sent. |
 | `--no-color` | Plain output. |
 | `--config FILE` | Config file (see [Configuration](#configuration)). |
+
+- An existing `--save`, `--json` or `--html` file is only overwritten when you answer `y` at `Overwrite? [y/N]`. With `--yes`, or when you answer `n`, the results go to a new name with the date and time added, for example `results-20261213-101500.json`. This is checked before any traffic.
+- `resume` writes to the files the run started with. `--json` and `--html` on `resume` add or replace them.
 
 Exit codes: `0` done; `1` stopped (not root, nmap missing, `Proceed?` declined, nmap failed, or no imported file could be read); `2` bad arguments or targets; `130` interrupted with Ctrl+C.
 
