@@ -70,7 +70,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --exclude-file exclude.txt --m
 - Pre-flight lists every address, the timing and what will be sent, warns about CDN, shared hosting and non-public addresses, then asks `Proceed? [y/N]` before any traffic.
 - External is the default: no host discovery (`-Pn`), plus findings for services exposed to the internet. `--internal` is for internal networks.
 - `import` reads nmap XML you already have; follow-up checks still ask before contacting the hosts.
-- `--save` (text), `--json` and `--html` write one file each for the whole run, with the same finding IDs. The JSON has the same layout as ProbeGoblin's, and the HTML report works offline with filters and a By finding view: [Reports](docs/usage.md#reports).
+- `--save` (text), `--json` and `--html` write one file each for the whole run, with the same finding IDs. The JSON has the same layout as ProbeGoblin's, and the HTML report works offline with filters, a By finding view, Copy as Markdown on every table and a ready-made Markdown table on version findings: [Reports](docs/usage.md#reports).
 - Every option, scope rules, reading the results, version intelligence and running from a VPS: [docs/usage.md](docs/usage.md).
 
 ## Checks

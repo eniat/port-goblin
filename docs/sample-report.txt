@@ -1,4 +1,4 @@
-PortGoblin 0.1.1 | Knocking on every door
+PortGoblin 0.1.2 | Knocking on every door
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Mode      External | Cautious (-T3, min-rate 100)                                                                    │

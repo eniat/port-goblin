@@ -40,6 +40,7 @@ FINDING_KEYS = [
     "protocol",
     "service",
     "cves",
+    "markdown",
 ]
 
 

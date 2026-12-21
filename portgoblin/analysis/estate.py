@@ -43,6 +43,7 @@ class Entry:
     reproduce: list[str]
     manual: list[str]
     references: list[str]
+    markdown: str | None = None
 
     def result(self) -> tuple:
         """What the host observed, for "same result" comparisons."""
@@ -151,6 +152,7 @@ def build_findings(report: Report) -> list[EstateFinding]:
                     reproduce=reproduce,
                     manual=list(finding.manual_steps),
                     references=list(finding.references),
+                    markdown=finding.markdown,
                 )
             )
     findings = list(found.values())
@@ -505,4 +507,5 @@ def finding_from(item: EstateFinding) -> Finding:
         manual_steps=list(dict.fromkeys(s for e in item.entries for s in e.manual)),
         references=list(dict.fromkeys(r for e in item.entries for r in e.references)),
         finding_id=item.finding_id,
+        markdown=first.markdown,
     )

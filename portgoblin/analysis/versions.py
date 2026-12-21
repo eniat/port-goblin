@@ -26,6 +26,7 @@ from portgoblin.intelligence.exploitdb import ExploitDb, SearchsploitError
 from portgoblin.intelligence.kev import KevCatalogue
 from portgoblin.intelligence.metasploit import MetasploitIndex
 from portgoblin.intelligence.nvd import CpeResult, NvdClient, cpe22_to_23, cpe_version
+from portgoblin.output import markdown
 
 LABEL = "version-based, unconfirmed, distro backports possible"
 OFFLINE = "searchsploit (offline)"
@@ -94,6 +95,51 @@ class NvdOutcome:
     results: dict[str, CpeResult] = field(default_factory=dict)
     failed: dict[str, str] = field(default_factory=dict)  # CPE -> why NVD did not answer
     cached: dict[str, str] = field(default_factory=dict)  # CPE -> why the cache was used
+
+
+MARKDOWN_COLUMNS = ["Host", "Software", "Installed version", "Latest version", "CVEs"]
+
+
+def host_label(target: str) -> str:
+    """ip:port/proto, as the multi-host layout labels a port."""
+    return target if target.endswith(("/tcp", "/udp")) else f"{target}/tcp"
+
+
+def latest_label(row: VersionRow) -> str:
+    if row.unsupported or row.eol:
+        return f"Unsupported (latest {row.latest})" if row.latest else "Unsupported"
+    return row.latest or "Unknown"
+
+
+def cves_label(row: VersionRow) -> str:
+    """Every matched CVE, worst first. A failed lookup never reads as "None known"."""
+    ordered = sorted(
+        row.cves, key=lambda c: (-(c.cvss if c.cvss is not None else -1), not c.kev, c.cve_id)
+    )
+    listed = ", ".join(c.cve_id for c in ordered)
+    if row.cve_lookup == "failed":
+        return "CVEs not checked"
+    if row.cve_lookup == "partial":
+        return f"{listed} (not every CPE checked)" if listed else "CVEs not checked"
+    return listed or "None known"
+
+
+def markdown_table(rows: list[VersionRow]) -> str:
+    """The report table for a version finding: one row per affected host:port, built from
+    the rows themselves, not from Observed."""
+    return markdown.table(
+        MARKDOWN_COLUMNS,
+        [
+            [
+                host_label(r.target),
+                r.product or r.service,
+                r.version or "Unknown",
+                latest_label(r),
+                cves_label(r),
+            ]
+            for r in rows
+        ],
+    )
 
 
 def version_level(cves: list[VersionCve]) -> tuple[Status, str]:
@@ -186,7 +232,13 @@ class VersionIntel:
             out.notes.append("endoflife.date did not answer: a cached copy of its list was used.")
 
         for target, port, cpes in targets:
-            row = VersionRow(target=target, service=short_label(port), cpes=cpes)
+            row = VersionRow(
+                target=target,
+                service=short_label(port),
+                cpes=cpes,
+                product=port.service.product if port.service else None,
+                version=port.service.version if port.service else None,
+            )
             row.unchecked = list(out.missing)
             failed = [c for c in cpes if c in nvd.failed]
             if failed:
@@ -232,6 +284,8 @@ class VersionIntel:
                     for candidate in dict.fromkeys([cpe, lookup.queried]):
                         status = eol.check(candidate, version, self.sources.today)
                         if status:
+                            row.latest = status.product_latest or row.latest
+                            row.unsupported = row.unsupported or status.is_eol
                             if status.is_eol:
                                 ended = status.eol_from or "(date unknown)"
                                 row.eol = (
@@ -333,6 +387,7 @@ class VersionIntel:
             status=Status.NOT_ASSESSED,
             hosts=[r.target for r in failed],
             observed="\n".join(lines),
+            markdown=markdown_table(failed),
             why_it_matters="The CVEs for these versions are unknown, not absent: a vulnerable "
             "version can be in this list. Run the scan or import again when NVD answers.",
         )
@@ -396,6 +451,7 @@ class VersionIntel:
                     status=Status.MANUAL_CHECK,
                     hosts=[r.target for r in group],
                     observed="\n".join(lines),
+                    markdown=markdown_table(group),
                     why_it_matters="NVD did not answer for this version, so its CVEs were not "
                     "checked. searchsploit's local Exploit-DB copy lists exploits whose titles "
                     "match the product and version. Title matches are often for other versions "
@@ -457,6 +513,7 @@ class VersionIntel:
                     status=level,
                     hosts=[r.target for r in group],
                     observed="\n".join(lines),
+                    markdown=markdown_table(group),
                     why_it_matters="The reported version matches a CVE that CISA lists as "
                     "exploited in the wild or that has a Metasploit module. The match is by "
                     "version only and unconfirmed: confirm the version and patch level before "
@@ -492,6 +549,7 @@ class VersionIntel:
                     hosts=[r.target for r in group],
                     observed="\n".join(f"{r.target}: {r.service}" for r in group)
                     + f"\n  ({LABEL})",
+                    markdown=markdown_table(group),
                     why_it_matters="Upstream no longer ships security fixes for this release, "
                     "unless a vendor or distro provides extended support. The release is "
                     "worked out from the version nmap reported, so confirm it on the host.",

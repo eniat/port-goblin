@@ -21,6 +21,7 @@ from portgoblin import __version__
 from portgoblin.analysis import estate as est
 from portgoblin.analysis.quick_wins import sections
 from portgoblin.core.models import ORDER, Host, Report, Status, VersionRow, ip_sort_key
+from portgoblin.output import markdown
 from portgoblin.output.estate import cert_summary
 from portgoblin.output.terminal import STATUS_STYLE, _intel_cells, mask_secrets
 
@@ -102,6 +103,7 @@ def _merge(entries: list[est.Entry]) -> list[est.Entry]:
         for name in ("observed", "reproduce", "manual", "references"):
             items = getattr(kept, name)
             items.extend(x for x in getattr(entry, name) if x not in items)
+        kept.markdown = kept.markdown or entry.markdown
     return list(merged.values())
 
 
@@ -225,6 +227,8 @@ def finding_json(report: Report, instance: Instance) -> dict:
         "protocol": protocol,
         "service": service,
         "cves": _cves(report, instance),
+        # A table to paste into a report (version findings), or null.
+        "markdown": entry.markdown,
     }
 
 
@@ -236,6 +240,8 @@ class Table:
     columns: list[str]
     rows: list[list[str]]
     caption: str | None = None
+    # First column names a group: left blank where it repeats the row above.
+    grouped: bool = False
 
     def as_dict(self) -> dict:
         return {
@@ -463,15 +469,34 @@ def _e(value: str | None) -> str:
     return html.escape(mask_secrets(value or ""))
 
 
+def _md_copy(columns: list[str], rows: list[list[str]], grouped: bool = False) -> str:
+    """The table as Markdown in a hidden <pre>, and the button that copies it."""
+    as_markdown = markdown.table(columns, rows, grouped=grouped)
+    return (
+        f'<pre class="md hidden">{_e(as_markdown)}</pre>'
+        '<button type="button" class="copy md-copy" title="Copy this table as Markdown">'
+        "Copy as Markdown</button>"
+    )
+
+
 def _table(table: Table) -> str:
     head = "".join(f"<th>{html.escape(c)}</th>" for c in table.columns)
-    rows = "".join(
-        "<tr>" + "".join(f"<td>{_e(cell)}</td>" for cell in row) + "</tr>" for row in table.rows
-    )
+    body = []
+    previous = None
+    for row in table.rows:
+        cells = []
+        for col, cell in enumerate(row):
+            repeat = table.grouped and col == 0 and cell == previous
+            cells.append(f"<td>{'' if repeat else _e(cell)}</td>")
+        previous = row[0] if row else None
+        body.append("<tr>" + "".join(cells) + "</tr>")
     caption = f'<p class="caption">{_e(table.caption)}</p>' if table.caption else ""
+    copy = _md_copy(table.columns, table.rows, table.grouped)
     return (
-        f'<div class="table"><h4>{html.escape(table.title)}</h4>'
-        f"<table><thead><tr>{head}</tr></thead><tbody>{rows}</tbody></table>{caption}</div>"
+        f'<div class="table"><div class="table-head"><h4>{html.escape(table.title)}</h4>'
+        f"{copy}</div>"
+        f"<table><thead><tr>{head}</tr></thead><tbody>{''.join(body)}</tbody></table>"
+        f"{caption}</div>"
     )
 
 
@@ -484,7 +509,7 @@ def _rows(entry: est.Entry, fields: tuple[str, ...]) -> list[tuple[str, str]]:
     if "why" in fields and entry.why:
         rows.append(("Why", f'<div class="why">{_e(entry.why)}</div>'))
     if "fix" in fields and entry.fix:
-        rows.append(("Fix", _e(entry.fix)))
+        rows.append(("Fix", f'<div class="why">{_e(entry.fix)}</div>'))
     if "reproduce" in fields and entry.reproduce:
         commands = "".join(
             f'<div class="cmd"><pre>{_e(cmd)}</pre>'
@@ -492,6 +517,14 @@ def _rows(entry: est.Entry, fields: tuple[str, ...]) -> list[tuple[str, str]]:
             for cmd in entry.reproduce
         )
         rows.append(("Reproduce", commands))
+    if "markdown" in fields and entry.markdown:
+        rows.append(
+            (
+                "Markdown",
+                f'<div class="cmd"><pre class="md">{_e(entry.markdown)}</pre>'
+                '<button type="button" class="copy" title="Copy">Copy</button></div>',
+            )
+        )
     if "manual" in fields and entry.manual:
         steps = "".join(f"<li>{_e(step)}</li>" for step in entry.manual)
         rows.append(("Manual steps", f"<ol>{steps}</ol>"))
@@ -504,7 +537,16 @@ def _rows(entry: est.Entry, fields: tuple[str, ...]) -> list[tuple[str, str]]:
     return rows
 
 
-ALL_FIELDS = ("label", "observed", "why", "fix", "reproduce", "manual", "references")
+ALL_FIELDS = (
+    "label",
+    "observed",
+    "why",
+    "fix",
+    "reproduce",
+    "markdown",
+    "manual",
+    "references",
+)
 ABOVE = ("observed",)
 
 
@@ -611,6 +653,14 @@ def _target(results: Results, info: HostInfo, index: int, group: est.Shared | No
 # Several hosts: overview, each finding once, shared infrastructure
 
 
+def _short(item: est.EstateFinding, address: str) -> str:
+    """A grid cell as text: the short label, or "·" where the host does not have it."""
+    status = item.status_for(address)
+    if status is None or status == Status.OK:
+        return "·"
+    return SHORT.get(status, _label(status))
+
+
 def _matrix(results: Results, estate: est.Estate, index_of: dict[str, int]) -> str:
     head = "".join(f"<th>{_e(h.address)}</th>" for h in estate.hosts)
     rows = []
@@ -648,8 +698,14 @@ def _matrix(results: Results, estate: est.Estate, index_of: dict[str, int]) -> s
         notes += f'<p class="na">No open ports: {_e(est.ip_ranges(quiet.no_ports) + note)}</p>'
     for addresses, reason in quiet.down:
         notes += f'<p class="na">Down or skipped: {_e(addresses)} ({_e(reason)})</p>'
+    md_rows = [
+        [item.finding_id, item.title, *(_short(item, h.address) for h in estate.hosts)]
+        for item in estate.grid
+    ]
+    copy = _md_copy(["ID", "Finding", *(h.address for h in estate.hosts)], md_rows)
     return (
-        '<h2>Overview</h2><div class="table"><table class="matrix">'
+        f'<div class="table-head"><h2>Overview</h2>{copy}</div>'
+        '<div class="table"><table class="matrix">'
         f"<thead><tr><th>ID</th><th>Finding</th>{head}</tr></thead>"
         f"<tbody>{''.join(rows)}{''.join(totals)}</tbody></table></div>{notes}"
     )
@@ -675,10 +731,12 @@ def _group(item: est.EstateFinding, total: int, index_of: dict[str, int]) -> str
     first = entries[0]
     same = [
         name
-        for name in ("observed", "why", "fix", "manual", "references")
+        for name in ("observed", "why", "fix", "markdown", "manual", "references")
         if _same([getattr(e, name) for e in entries])
     ]
-    differ = [n for n in ("observed", "why", "fix", "reproduce", "manual") if n not in same]
+    differ = [
+        n for n in ("observed", "why", "fix", "reproduce", "markdown", "manual") if n not in same
+    ]
     above = _dl(_rows(first, tuple(n for n in same if n in ABOVE)))
     below = _dl(_rows(first, tuple(n for n in same if n not in ABOVE)))
     blocks = []
@@ -867,6 +925,9 @@ pre {{ margin: 0; white-space: pre-wrap; word-break: break-word;
   border: 1px solid #222b24; border-radius: 6px; padding: 6px 8px; margin-bottom: 4px; }}
 .cmd pre {{ flex: 1; color: #5fd7d7; }}
 .copy {{ font-size: 11px; padding: 2px 8px; }}
+.table-head {{ display: flex; align-items: center; gap: 12px; }}
+.md-copy {{ font-weight: 400; }}
+pre.md {{ color: #d6dbd4; }}
 ol, ul {{ margin: 0; padding-left: 20px; }}
 a {{ color: #7fb6ff; }}
 .na {{ color: #8a958c; }}
@@ -972,8 +1033,9 @@ SCRIPT = """
     return Promise.resolve();
   };
   all('button.copy').forEach((b) => b.addEventListener('click', () => {
+    const label = b.dataset.label || (b.dataset.label = b.textContent);
     copy(b.previousElementSibling.textContent).then(() => {
-      b.textContent = 'Copied'; setTimeout(() => (b.textContent = 'Copy'), 1200);
+      b.textContent = 'Copied'; setTimeout(() => (b.textContent = label), 1200);
     });
   }));
   apply();

@@ -53,6 +53,9 @@ class Finding(BaseModel):
     manual_steps: list[str] = Field(default_factory=list)
     references: list[str] = Field(default_factory=list)
     finding_id: str = ""
+    # A table to paste into a report, as Markdown. Version findings (VER, EOL) carry one; the
+    # HTML report shows it with a Copy button and --json carries it. Not in the terminal.
+    markdown: str | None = None
 
 
 def group_findings(findings: list[Finding]) -> list[Finding]:
@@ -74,6 +77,13 @@ def group_findings(findings: list[Finding]) -> list[Finding]:
             for item in getattr(finding, field):
                 if item not in merged:
                     merged.append(item)
+        if finding.markdown and finding.markdown != existing.markdown:
+            if not existing.markdown:
+                existing.markdown = finding.markdown
+            else:
+                rows = existing.markdown.splitlines()
+                rows += [r for r in finding.markdown.splitlines()[2:] if r not in rows]
+                existing.markdown = "\n".join(rows)
         if finding.observed:
             lines = existing.observed.splitlines() if existing.observed else []
             for line in finding.observed.splitlines():
@@ -309,6 +319,12 @@ class VersionRow(BaseModel):
     cve_lookup: str = "ok"
     # Sources that did not answer for this run, so their columns are unknown, not empty.
     unchecked: list[str] = Field(default_factory=list)
+    # For the report table: the product and version as nmap reported them, the newest
+    # release endoflife.date lists for the product, and whether this release is end of life.
+    product: str | None = None
+    version: str | None = None
+    latest: str | None = None
+    unsupported: bool = False
 
     @property
     def cves_checked(self) -> bool:

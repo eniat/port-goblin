@@ -27,6 +27,7 @@ class EolResult:
     is_eol: bool
     latest: str | None
     link: str
+    product_latest: str | None = None  # the newest release of the product, any cycle
 
 
 class EolIndex:
@@ -78,8 +79,24 @@ class EolIndex:
         latest = (release.get("latest") or {}).get("name")
         link = (product.get("links") or {}).get("html") or f"https://endoflife.date/{name}"
         return EolResult(
-            name, product.get("label", name), str(release["name"]), eol_from, is_eol, latest, link
+            name,
+            product.get("label", name),
+            str(release["name"]),
+            eol_from,
+            is_eol,
+            latest,
+            link,
+            self.newest(product.get("releases", [])),
         )
+
+    @staticmethod
+    def newest(releases: list[dict]) -> str | None:
+        """The latest version of the newest release cycle (by release date)."""
+        dated = [r for r in releases if (r.get("latest") or {}).get("name")]
+        if not dated:
+            return None
+        newest = max(dated, key=lambda r: str(r.get("releaseDate") or ""))
+        return str(newest["latest"]["name"])
 
 
 def load_eol(

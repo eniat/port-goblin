@@ -342,14 +342,24 @@ portgoblin import full-tcp.xml --json results.json --html report.html
 - `--save`, `--json` and `--html` work on `scan`, `import` and `resume`, and can be used together. Each is one file for the whole run.
 - Finding IDs are the same in all three and in the terminal for the same run.
 - All three pass through the same mask, so nothing is in the JSON or HTML that `--save` would hide. The only secret PortGoblin holds is `NVD_API_KEY`, which no output ever contains.
-- **HTML:** one page that opens offline, with no outside fonts or scripts and a Content-Security-Policy that allows only its own script. Filters by level, host, module and text; Copy buttons on reproduce commands; for several hosts, a By finding view (overview grid, each finding once with its hosts, shared infrastructure) and a By host view.
+- **HTML:** one page that opens offline, with no outside fonts or scripts and a Content-Security-Policy that allows only its own script. Filters by level, host, module and text; Copy buttons on reproduce commands; a Copy as Markdown button beside every table (a GitHub pipe table ready to paste into a report); a Markdown row on version findings (below); for several hosts, a By finding view (overview grid, each finding once with its hosts, shared infrastructure) and a By host view.
 - **JSON:** the same layout as ProbeGoblin's `--json`, so one parser can read both:
     - Top level: `tool` (`"PortGoblin"`), `version`, `schema` (`1`), `generated` (UTC), `levels` (worst first), then `mode`, `scope`, `excluded`, `max_rate` (the `--max-rate` the run kept to, or `null`), `targets`, and `findings` for results about the run itself that name no host (a lookup source that did not answer).
     - One entry in `targets` per host: `target` (the scope name or the address), `host`, `ips`, `hostnames`, `skipped_reason` (down or excluded, otherwise `null`), `counts` per level, `ports` (protocol, port, state, service name, product, version and CPEs), and `modules`.
     - One module per check prefix (`SSH`, `TLS`, `VER` and so on), each `{"module", "findings", "tables"}`. `VER` carries the host's Vulnerable versions table.
     - One finding per host and port, with ProbeGoblin's fields: `finding_id`, `title`, `status`, `affected_url` (`host:port`, or the host), `observed` (that host's own lines), `expected` (always `null`), `why_it_matters`, `remediation`, `reproduce`, `manual_steps`, `references`.
-    - Then PortGoblin's own: `check` (a stable key such as `tls/self-signed-tls-certificate` that never holds a host, port or version), `prefix`, `hosts` (every `host:port` the finding affects), `port`, `protocol`, `service`, and `cves` (`cve`, `cvss`, `epss`, `kev`, `exploitdb`, `metasploit`) for version findings.
+    - Then PortGoblin's own: `check` (a stable key such as `tls/self-signed-tls-certificate` that never holds a host, port or version), `prefix`, `hosts` (every `host:port` the finding affects), `port`, `protocol`, `service`, and `cves` (`cve`, `cvss`, `epss`, `kev`, `exploitdb`, `metasploit`) for version findings, and `markdown` (below, or `null`).
     - OK and NOT ASSESSED results are included.
+- **Markdown for version findings:** VER and EOL findings carry a table to paste into a report, shown in the HTML under Reproduce with a Copy button and in the JSON as `markdown`. It is not in the terminal or `--save`. One row per affected host and port:
+
+| Host | Software | Installed version | Latest version | CVEs |
+| --- | --- | --- | --- | --- |
+| 203.0.113.10:22/tcp | OpenSSH | 8.9p1 Ubuntu 3ubuntu0.6 | Unknown | CVE-2024-6387, CVE-2023-38408 |
+| 203.0.113.11:6379/tcp | Redis key-value store | 7.0.15 | Unsupported (latest 8.12.0) | None known |
+
+- Host is `ip:port/proto`; Software and Installed version are as nmap reported them.
+- Latest version is the newest release endoflife.date lists for the product. `Unsupported (latest X)` or `Unsupported` when the installed release is end of life, `Unknown` when endoflife.date does not cover the product or did not answer.
+- CVEs lists every CVE matched for that version, worst CVSS first. `None known` only when NVD (or its cache) answered with none; `CVEs not checked` when no source answered, so a failed lookup never reads as a clean result.
 
 ## Commands and options
 

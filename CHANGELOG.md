@@ -4,6 +4,19 @@ All notable changes to PortGoblin are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-21
+
+### Added
+
+- HTML report: every table, the overview grid included, has a Copy as Markdown button beside its title that copies it as a GitHub pipe table, ready to paste into a report.
+- VER and EOL findings carry a `markdown` table (Host, Software, Installed version, Latest version, CVEs), one row per affected host and port. The HTML report shows it under Reproduce with a Copy button and `--json` carries it in the finding's `markdown` field. It is not in the terminal or `--save`.
+- Latest version comes from endoflife.date: `Unsupported (latest X)` for an end-of-life release, `Unknown` where it is not known. CVEs are listed worst first; `None known` only when a lookup answered, `CVEs not checked` when none did.
+
+### Changed
+
+- HTML report: multi-line Fix text keeps its line breaks.
+- HTML report: after Copied, a copy button gets its own label back.
+
 ## [0.1.1] - 2026-12-12
 
 ### Added
@@ -49,6 +62,7 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/eniat/port-goblin/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eniat/port-goblin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eniat/port-goblin/releases/tag/v0.1.0
