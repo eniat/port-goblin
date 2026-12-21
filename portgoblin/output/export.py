@@ -23,7 +23,7 @@ from portgoblin.analysis.quick_wins import sections
 from portgoblin.core.models import ORDER, Host, Report, Status, VersionRow, ip_sort_key
 from portgoblin.output import markdown
 from portgoblin.output.estate import cert_summary
-from portgoblin.output.terminal import STATUS_STYLE, _intel_cells, mask_secrets
+from portgoblin.output.terminal import STATUS_STYLE, _intel_cells, latest_cell, mask_secrets
 
 SCHEMA = 1
 LABEL_RE = re.compile(r"^(?P<host>[^:]+)(?::(?P<port>\d+))?(?:/(?P<proto>tcp|udp))?$")
@@ -262,6 +262,7 @@ VERSION_COLUMNS = [
     "Exploit-DB",
     "Metasploit",
     "End of life",
+    "Latest",
 ]
 
 
@@ -271,7 +272,7 @@ def version_table(rows: list[VersionRow]) -> Table | None:
     body = []
     for row in rows:
         level = STATUS_STYLE[row.level][0] if row.level else "-"
-        body.append([row.target, row.service, level, *_intel_cells(row)])
+        body.append([row.target, row.service, level, *_intel_cells(row), latest_cell(row)])
     notes = sorted({n for r in rows for n in r.notes})
     return Table(
         "Vulnerable versions",

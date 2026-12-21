@@ -324,7 +324,18 @@ class VersionRow(BaseModel):
     product: str | None = None
     version: str | None = None
     latest: str | None = None
-    unsupported: bool = False
+    unsupported: bool = False  # the port's own product is an end-of-life release
+    # Where latest came from: the Vulnerable versions cell ("10.6p2 (2026-07-01, GitHub
+    # openssh/openssh-portable)"), and whether it is only a release known to exist.
+    latest_cell: str | None = None
+    latest_at_least: bool = False
+    successor: str | None = None  # the product that replaced this one
+    # True when a newer upstream release exists. Upstream only: distro builds backport fixes.
+    outdated: bool | None = None
+    # The end-of-life component, which can be a part of the service (PHP on Apache httpd).
+    eol_software: str | None = None
+    eol_version: str | None = None
+    eol_latest: str | None = None
 
     @property
     def cves_checked(self) -> bool:

@@ -24,6 +24,7 @@ from portgoblin.intelligence.cache import FetchError
 from portgoblin.intelligence.eol import EolIndex
 from portgoblin.intelligence.exploitdb import ExploitDb, SearchsploitError
 from portgoblin.intelligence.kev import KevCatalogue
+from portgoblin.intelligence.latest import Latest, LatestLookup, outdated
 from portgoblin.intelligence.metasploit import MetasploitIndex
 from portgoblin.intelligence.nvd import CpeResult, NvdClient, cpe22_to_23, cpe_version
 from portgoblin.output import markdown
@@ -78,6 +79,9 @@ class Sources:
     exploitdb: ExploitDb | None = None
     metasploit: Callable[[], MetasploitIndex] | None = None
     today: date | None = None
+    # Latest releases from each product's own source (latest_sources.toml). Without it,
+    # latest comes from endoflife.date only.
+    latest: LatestLookup | None = None
 
 
 @dataclass
@@ -105,9 +109,18 @@ def host_label(target: str) -> str:
     return target if target.endswith(("/tcp", "/udp")) else f"{target}/tcp"
 
 
-def latest_label(row: VersionRow) -> str:
-    if row.unsupported or row.eol:
+def latest_label(row: VersionRow, eol: bool = False) -> str:
+    """The Markdown Latest version cell. eol: the row is shown for its end-of-life
+    component, which may be a part of the service rather than the service itself."""
+    if eol and row.eol:
+        latest = row.eol_latest
+        return f"Unsupported (latest {latest})" if latest else "Unsupported"
+    if row.successor:
+        return f"Replaced by {row.successor}"
+    if row.unsupported:
         return f"Unsupported (latest {row.latest})" if row.latest else "Unsupported"
+    if row.latest and row.latest_at_least:
+        return f"{row.latest} or later"
     return row.latest or "Unknown"
 
 
@@ -124,17 +137,18 @@ def cves_label(row: VersionRow) -> str:
     return listed or "None known"
 
 
-def markdown_table(rows: list[VersionRow]) -> str:
+def markdown_table(rows: list[VersionRow], eol: bool = False) -> str:
     """The report table for a version finding: one row per affected host:port, built from
-    the rows themselves, not from Observed."""
+    the rows themselves, not from Observed. eol: an EOL finding, which names the end-of-life
+    component and its version."""
     return markdown.table(
         MARKDOWN_COLUMNS,
         [
             [
                 host_label(r.target),
-                r.product or r.service,
-                r.version or "Unknown",
-                latest_label(r),
+                (r.eol_software if eol and r.eol_software else None) or r.product or r.service,
+                (r.eol_version if eol and r.eol_version else None) or r.version or "Unknown",
+                latest_label(r, eol),
                 cves_label(r),
             ]
             for r in rows
@@ -231,6 +245,7 @@ class VersionIntel:
         if eol and getattr(eol, "stale", False):
             out.notes.append("endoflife.date did not answer: a cached copy of its list was used.")
 
+        latest_failed: list[tuple[VersionRow, Latest]] = []
         for target, port, cpes in targets:
             row = VersionRow(
                 target=target,
@@ -277,21 +292,9 @@ class VersionIntel:
                             metasploit=msf.modules(cve.cve_id) if msf else [],
                         )
                     )
-                if eol and row.eol is None:
-                    # Try nmap's CPE and the vendor NVD mapped it to (nmap reports Redis as
-                    # redislabs:redis, endoflife.date lists redis:redis).
-                    version = cpe_version(cpe) or ""
-                    for candidate in dict.fromkeys([cpe, lookup.queried]):
-                        status = eol.check(candidate, version, self.sources.today)
-                        if status:
-                            row.latest = status.product_latest or row.latest
-                            row.unsupported = row.unsupported or status.is_eol
-                            if status.is_eol:
-                                ended = status.eol_from or "(date unknown)"
-                                row.eol = (
-                                    f"{status.label} {status.cycle} ended {ended} ({status.link})"
-                                )
-                            break
+            if eol:
+                self._end_of_life(row, cpes, lookups, eol)
+            self._latest(row, cpes, lookups, eol, latest_failed)
             confirmed = {e.split(" ", 1)[0] for c in row.cves for e in c.exploits}
             row.possible_exploits = [
                 f"{e.edb_id} {e.title}"
@@ -314,6 +317,8 @@ class VersionIntel:
         nvd_na = self._nvd_not_assessed(out.rows, len(targets))
         if nvd_na:
             out.findings.append(nvd_na)
+        if latest_failed:
+            out.findings.append(self._latest_not_assessed(latest_failed))
         out.findings += self._findings(out.rows)
         terms = {
             target: exploitdb.search_terms(port.service.product, port.service.version)
@@ -322,6 +327,78 @@ class VersionIntel:
         }
         out.findings += self._offline_findings(out.rows, exploits[1], terms)
         return out
+
+    def _end_of_life(
+        self, row: VersionRow, cpes: list[str], lookups: dict[str, CpeResult], eol: EolIndex
+    ) -> None:
+        """End of life for each CPE: nmap's, then the vendor NVD mapped it to (nmap reports
+        Redis as redislabs:redis, endoflife.date lists redis:redis). Only the first CPE, the
+        port's own product, makes the row Unsupported; a component that is end of life (PHP
+        on Apache httpd) still gets its EOL finding, naming the component."""
+        for index, cpe in enumerate(cpes):
+            if row.eol is not None:
+                return
+            version = cpe_version(cpe) or ""
+            mapped = lookups.get(cpe)
+            for candidate in dict.fromkeys([cpe, mapped.queried if mapped else cpe]):
+                status = eol.check(candidate, version, self.sources.today)
+                if not status:
+                    continue
+                if status.is_eol:
+                    ended = status.eol_from or "(date unknown)"
+                    row.eol = f"{status.label} {status.cycle} ended {ended} ({status.link})"
+                    row.eol_software = status.label if index else (row.product or status.label)
+                    row.eol_version = version
+                    row.eol_latest = status.product_latest
+                    if index == 0:
+                        row.unsupported = True
+                break
+
+    def _latest(
+        self,
+        row: VersionRow,
+        cpes: list[str],
+        lookups: dict[str, CpeResult],
+        eol: EolIndex | None,
+        failed: list[tuple[VersionRow, Latest]],
+    ) -> None:
+        """The port's own product's latest release, from the source that publishes it."""
+        primary = cpes[0]
+        mapped = lookups.get(primary)
+        candidates = list(dict.fromkeys([primary, *([mapped.queried] if mapped else [])]))
+        if self.sources.latest is not None:
+            found = self.sources.latest.lookup(candidates, eol)
+        elif eol is not None:
+            hit = next((h for h in (eol.latest_for(c) for c in candidates) if h), None)
+            found = Latest(hit[1], hit[2], "endoflife.date", default=True) if hit else Latest(None)
+        else:
+            found = Latest(None, source="endoflife.date", default=True, error="did not answer")
+        row.latest = found.version
+        row.latest_at_least = found.at_least
+        row.successor = found.successor
+        row.latest_cell = found.cell()
+        row.outdated = outdated(row.version or cpe_version(primary), found)
+        if found.error:
+            failed.append((row, found))
+
+    def _latest_not_assessed(self, failed: list[tuple[VersionRow, Latest]]) -> Finding:
+        """One NOT ASSESSED finding for every service whose latest-release source did not
+        answer: latest stays Unknown, never an older or guessed value."""
+        lines = [f"Not assessed: the latest release could not be read for {len(failed)} services"]
+        lines += [
+            f"{row.target}: {row.service}: {latest.source}: {latest.error}"
+            for row, latest in failed
+        ]
+        return Finding(
+            prefix="VER",
+            check="intelligence",
+            title="Latest versions",
+            status=Status.NOT_ASSESSED,
+            hosts=[row.target for row, _ in failed],
+            observed="\n".join(lines),
+            why_it_matters="Whether a newer release exists is unknown for these services, not "
+            "ruled out. Run the scan or import again when the source answers.",
+        )
 
     def _load(self, out: IntelResult, title: str, source: str, loader: Callable):
         try:
@@ -549,7 +626,7 @@ class VersionIntel:
                     hosts=[r.target for r in group],
                     observed="\n".join(f"{r.target}: {r.service}" for r in group)
                     + f"\n  ({LABEL})",
-                    markdown=markdown_table(group),
+                    markdown=markdown_table(group, eol=True),
                     why_it_matters="Upstream no longer ships security fixes for this release, "
                     "unless a vendor or distro provides extended support. The release is "
                     "worked out from the version nmap reported, so confirm it on the host.",

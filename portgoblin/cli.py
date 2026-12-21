@@ -17,7 +17,7 @@ from rich.markup import escape
 from portgoblin import TAGLINE, __version__
 from portgoblin.analysis.external import external_findings
 from portgoblin.analysis.versions import IntelResult, Sources, VersionIntel
-from portgoblin.core import preflight
+from portgoblin.core import datafiles, preflight
 from portgoblin.core.config import (
     Config,
     ConfigError,
@@ -40,12 +40,13 @@ from portgoblin.core.models import CheckRecord, Finding, Report, ScanResult, Sta
 from portgoblin.core.nmap_parser import parse_many
 from portgoblin.core.nmap_runner import NmapError, NmapRunner, find_script_db, parse_script_db
 from portgoblin.core.targets import TargetError, build_target_set, read_target_file, split_specs
-from portgoblin.intelligence.cache import FetchError, JsonCache
+from portgoblin.intelligence.cache import USER_AGENT, FetchError, JsonCache
 from portgoblin.intelligence.eol import EOL_URL, load_eol
 from portgoblin.intelligence.epss import epss_scores
 from portgoblin.intelligence.exploitdb import INSTALL as INSTALL_EXPLOITDB
 from portgoblin.intelligence.exploitdb import ExploitDb
 from portgoblin.intelligence.kev import KEV_URL, load_kev
+from portgoblin.intelligence.latest import LatestLookup
 from portgoblin.intelligence.metasploit import INSTALL as INSTALL_MSF
 from portgoblin.intelligence.metasploit import MetasploitIndex
 from portgoblin.intelligence.nvd import NvdClient
@@ -160,7 +161,10 @@ def _intel_label(no_intel: bool) -> str:
     if no_intel:
         return "No (--no-intel)"
     key = "NVD_API_KEY set" if os.environ.get("NVD_API_KEY") else "no NVD_API_KEY, slower"
-    return f"Yes: product versions are sent to NVD, FIRST and endoflife.date ({key})"
+    return (
+        f"Yes: product versions are sent to NVD, FIRST and endoflife.date ({key}); "
+        "latest releases are read from GitHub"
+    )
 
 
 def make_intel(config: Config, progress=None) -> VersionIntel:
@@ -177,6 +181,7 @@ def make_intel(config: Config, progress=None) -> VersionIntel:
         eol=lambda: load_eol(cache, intel.eol_aliases, timeout),
         exploitdb=ExploitDb(searchsploit) if searchsploit else None,
         metasploit=(lambda: MetasploitIndex.load(msf_path)) if msf_path else None,
+        latest=LatestLookup(cache, timeout),
     )
     return VersionIntel(sources, progress, intel.max_cves_shown)
 
@@ -732,14 +737,54 @@ def _intel_status(config: Config) -> list[tuple[str, str]]:
             ),
         )
     )
+    rows.append(
+        (
+            "Latest sources",
+            f"{datafiles.origin(datafiles.LATEST_SOURCES)} copy"
+            + (", GITHUB_TOKEN set" if os.environ.get("GITHUB_TOKEN") else ""),
+        )
+    )
     return rows
+
+
+LATEST_SOURCES_URL = (
+    "https://raw.githubusercontent.com/eniat/port-goblin/main/portgoblin/data/"
+    + datafiles.LATEST_SOURCES
+)
+
+
+def update_latest_sources(timeout: float, fetch=None) -> str:
+    """Fetch latest_sources.toml from PortGoblin's repository, validate it, then replace the
+    updated copy. A file that does not validate is never written."""
+    import urllib.request
+
+    if fetch is None:
+
+        def fetch(url: str) -> str:
+            request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+            try:
+                with urllib.request.urlopen(request, timeout=timeout) as response:
+                    return response.read().decode("utf-8")
+            except OSError as exc:
+                raise FetchError(str(getattr(exc, "reason", exc))) from exc
+
+    text = fetch(LATEST_SOURCES_URL)
+    entries = datafiles.validate_latest_sources(text)
+    target = datafiles.user_copy(datafiles.LATEST_SOURCES)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    tmp = target.with_suffix(".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(target)
+    datafiles.latest_sources.cache_clear()
+    return f"{len(entries)} entries, updated from GitHub"
 
 
 @app.command()
 def update(
     no_color: bool = typer.Option(False, "--no-color", help="Plain output with no colour."),
 ) -> None:
-    """Refresh the KEV feed and endoflife.date data, update Exploit-DB, find Metasploit."""
+    """Refresh KEV, endoflife.date and latest-release sources, update Exploit-DB, find
+    Metasploit."""
     console = terminal.make_console(no_color)
     terminal.art_banner(console)
     config, _ = _load_config(console)
@@ -758,6 +803,14 @@ def update(
     except FetchError as exc:
         failed = True
         console.print(f"[red]endoflife.date: could not fetch ({escape(str(exc))})[/red]")
+    try:
+        console.print(f"Latest sources: {update_latest_sources(intel.request_timeout)}")
+    except (FetchError, OSError, ValueError) as exc:
+        failed = True
+        console.print(
+            f"[red]Latest sources: could not update ({escape(str(exc))}); "
+            f"the {datafiles.origin(datafiles.LATEST_SOURCES)} copy stays in use[/red]"
+        )
     searchsploit = shutil.which("searchsploit")
     if searchsploit:
         console.print("Exploit-DB: running searchsploit -u (it may ask for your sudo password)")

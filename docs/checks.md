@@ -55,6 +55,44 @@ Where several problems of one kind hit the same host and port, they become one f
 | TLS ciphers | Weak TLS cipher suites offered | Anonymous key exchange cipher suites offered, Export cipher suites offered, RC4 cipher suites offered, 64-bit block cipher suites offered, CBC cipher suites in SSLv3, Cipher suites with MD5 integrity offered, Key exchange weaker than the certificate offered, No forward secrecy, Cipher suites graded C/D/E/F by nmap offered |
 | TLS certificate key and signature | Weak TLS certificate key or signature | TLS certificate key under 2048 bits, TLS certificate signed with MD5, TLS certificate signed with SHA-1 |
 
+## Latest versions
+
+The Latest column of Vulnerable versions, and the Latest version column of the Markdown tables, come from the service's own product: the first CPE nmap reports for the port, never a component such as PHP or OpenSSL on a web server. Each source is read live at each scan and cached for 24 hours.
+
+- **Default: endoflife.date.** The latest release of the product's newest release line. Pre-releases (rc, beta, alpha, dev, nightly) are skipped.
+- **`portgoblin/data/latest_sources.toml`** holds an entry only where endoflife.date gets it wrong or has no entry. `portgoblin update` fetches the newest copy. Each entry has one kind:
+    - `github`: the project's newest GitHub release, else its highest stable version tag, mapped through the entry's tag pattern. Every page of tags is read.
+    - `endoflife`: another endoflife.date product, where nmap names the CPE differently.
+    - `at_least`: a release known to exist on the project's own site, shown as `X or later` with when it was checked.
+    - `successor`: the product that replaced this one, shown as `Replaced by …`.
+    - `none`: no public release list, so Latest stays Unknown.
+- A source that does not answer (moved repository, 404, rate limit) gives `Unknown` with the source named, and one NOT ASSESSED finding, **Latest versions**, lists those services. It never falls back to an older or guessed value.
+
+| Product (nmap CPE) | Latest from |
+|---|---|
+| OpenSSH (`openbsd:openssh`) | GitHub openssh/openssh-portable, tags `V_10_6_P2` → 10.6p2 |
+| nginx (`igor_sysoev:nginx`) | GitHub nginx/nginx, tags `release-1.31.11`; mainline included |
+| Apache httpd (`apache:http_server`) | GitHub apache/httpd, tags `2.4.72` |
+| PHP (`php:php`) | GitHub php/php-src, tags `php-8.6.1` |
+| BIND (`isc:bind`) | GitHub isc-projects/bind9, tags `v9.20.32`; odd minor versions are development releases and are skipped |
+| lighttpd (`lighttpd:lighttpd`) | GitHub lighttpd/lighttpd1.4, tags `lighttpd-1.4.85` |
+| Pure-FTPd (`pureftpd:pure-ftpd`) | GitHub jedisct1/pure-ftpd, tags `1.0.54` |
+| MySQL (`mysql:mysql`) | endoflife.date `mysql` |
+| Redis (`redislabs:redis`) | endoflife.date `redis` |
+| Varnish (`varnish-cache:varnish`) | endoflife.date `varnish` |
+| vsftpd | 3.0.5 or later, from security.appspot.com |
+| dnsmasq | 2.93 or later, from thekelleys.org.uk |
+| Sendmail | 8.18.2 or later, from ftp.sendmail.org |
+| Microsoft IIS | none: the version follows Windows |
+| FileZilla Server | none: its site refuses automated reads |
+| IBM Db2 | none: endoflife.date has release lines without a latest release |
+| Jenkins | endoflife.date: the LTS line |
+| Exim, HAProxy | endoflife.date: their GitHub repositories do not tag every release |
+| Every other product endoflife.date lists (Postfix, Dovecot, ProFTPD, Samba, Squid, Tomcat, OpenSSL, MariaDB, PostgreSQL, MongoDB, Elasticsearch, Node.js and about 40 more) | endoflife.date |
+| Anything else | Unknown |
+
+To add a product, add an entry under its CPE vendor:product as nmap reports it. A test checks that every entry has exactly one kind and that each GitHub pattern maps the project's real tags.
+
 ## Adding a check
 
 Drop a file into `portgoblin/checks/`. The engine does not need editing.

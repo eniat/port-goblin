@@ -1,8 +1,8 @@
 {
   "tool": "PortGoblin",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "schema": 1,
-  "generated": "2026-12-21T12:12:24+00:00",
+  "generated": "2026-12-21T18:49:33+00:00",
   "levels": [
     "critical",
     "high",

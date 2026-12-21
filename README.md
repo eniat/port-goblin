@@ -37,7 +37,7 @@ portgoblin update
 
 - nmap is required. Exploit-DB, Metasploit, netexec and smbclient are used when present; anything missing is reported as `Not assessed` with the install command, never skipped silently.
 - `doctor` shows each tool, its version, root status, whether `NVD_API_KEY` is set and the cache dates.
-- `update` fetches the CISA KEV feed and endoflife.date data, and updates Exploit-DB.
+- `update` fetches the CISA KEV feed, endoflife.date data and the latest-release sources, and updates Exploit-DB.
 - Kali blocks plain `pip install` into the system Python, so use pipx. If the shell cannot find `portgoblin`, run `pipx ensurepath` and open a new terminal.
 - Live scans need root. `~/.local/bin` is not on sudo's path, so call it by full path: `sudo "$(command -v portgoblin)" ...`.
 - Python 3.11 or later.
@@ -103,4 +103,4 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --exclude-file exclude.txt --m
 MIT. Copyright (c) 2026 Taine (github.com/eniat).
 
 - nmap, Exploit-DB's searchsploit, Metasploit Framework, netexec and smbclient are run as separate programs, not bundled.
-- Vulnerability data comes from NVD, CISA KEV, FIRST EPSS and endoflife.date at run time and is not redistributed.
+- Vulnerability and release data comes from NVD, CISA KEV, FIRST EPSS, endoflife.date and GitHub at run time and is not redistributed.

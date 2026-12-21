@@ -4,6 +4,24 @@ All notable changes to PortGoblin are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.3] - 2026-12-21
+
+### Added
+
+- Every product's latest release comes from the source that publishes it, read live at each scan: endoflife.date by default, the project's own GitHub releases or version tags for OpenSSH, nginx, Apache httpd, PHP, BIND, lighttpd and Pure-FTPd, endoflife.date under the right name for MySQL, Redis and Varnish, and a checked release for vsftpd, dnsmasq and Sendmail (shown as `X or later`). IIS, FileZilla Server and IBM Db2 stay Unknown, with the reason. The sources are listed in `portgoblin/data/latest_sources.toml`, which `portgoblin update` refreshes between releases.
+- The Vulnerable versions table has a Latest column with each latest release's date and source, for example `10.6p2 (2026-07-01, GitHub openssh/openssh-portable)`. The JSON and HTML version tables carry the same text.
+- Versions are compared in each vendor's own format (9.6p1 before 9.9p1, distro suffixes ignored), and each row records whether a newer upstream release exists. A newer upstream release is not taken as proof that a distro package is unpatched.
+- A source that does not answer gives `Unknown` with the source named, and one NOT ASSESSED finding, `Latest versions`, lists those services. `GITHUB_TOKEN` is sent to api.github.com when set, for a higher rate limit.
+
+### Fixed
+
+- A port with several CPEs took its latest version from the last one, so Apache httpd could show PHP's or OpenSSL's latest release and Elasticsearch showed Lucene's. Latest now comes from the port's own product.
+- An end-of-life component (PHP on Apache httpd) marked the whole service Unsupported in the Markdown table. Only the service's own product does now; the component's EOL finding names the component and its version.
+- End of life was not checked for a service whose NVD lookup failed.
+- Latest was Unknown when endoflife.date did not list the installed release line, although the product's latest release was known.
+- nmap's CPEs for MySQL, Redis and Varnish did not match endoflife.date's, so those had no latest release or end-of-life status unless NVD mapped the vendor.
+- A pre-release as the newest release line's latest (rc, beta, alpha, dev, nightly) would have made every stable install look outdated; it is skipped.
+
 ## [0.1.2] - 2026-12-21
 
 ### Added
@@ -62,7 +80,8 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.2...HEAD
+[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/eniat/port-goblin/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eniat/port-goblin/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eniat/port-goblin/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/eniat/port-goblin/releases/tag/v0.1.0

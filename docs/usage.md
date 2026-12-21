@@ -272,12 +272,14 @@ For every open service with a versioned CPE from `-sV`, PortGoblin looks up:
 - the FIRST EPSS score
 - Exploit-DB entries (`searchsploit`, local) and Metasploit modules (local module metadata)
 - end-of-life status from endoflife.date
+- the latest release of the service's own product, from the source that publishes it (see [Checks: Latest versions](checks.md#latest-versions))
 
 Results:
 
 - Services with a KEV-listed CVE or a Metasploit module become VER findings at the CVSS band of the worst such CVE.
 - End-of-life releases become EOL findings at MEDIUM.
-- Everything else is in the Vulnerable versions table, with every CVE under `--verbose`.
+- Everything else is in the Vulnerable versions table, with every CVE under `--verbose`. Its Latest column shows each latest release with its date and source, for example `10.6p2 (2026-07-01, GitHub openssh/openssh-portable)` or `8.12.2 (<date>, endoflife.date)`.
+- A newer upstream release does not prove the installed package is unpatched: distro builds such as `8.9p1 Ubuntu-3ubuntu0.10` carry backported fixes. Only the first word of a version is compared, in the vendor's own format (9.6p1 is older than 9.9p1).
 - Every result is version-based and unconfirmed: distro builds often backport fixes without changing the version string, so confirm before reporting.
 
 ### When a lookup fails
@@ -308,6 +310,8 @@ A source that did not answer never reads as a clean result. This is tracked per 
 | www.cisa.gov | Nothing: the KEV feed is downloaded |
 | api.first.org | CVE IDs |
 | endoflife.date | Nothing: the product list is downloaded |
+| api.github.com | Nothing about the target: the release list of the projects in `latest_sources.toml` (OpenSSH, nginx, Apache httpd, PHP, BIND, lighttpd, Pure-FTPd) |
+| raw.githubusercontent.com | Nothing: `portgoblin update` downloads `latest_sources.toml` from PortGoblin's repository |
 
 - Target addresses and hostnames are never sent. Pre-flight says what will be sent.
 - `NVD_API_KEY` (an environment variable) speeds NVD lookups up. It is only sent in NVD's `apiKey` header and never printed. sudo drops environment variables, so pass it through:
@@ -316,6 +320,7 @@ A source that did not answer never reads as a clean result. This is tracked per 
 sudo --preserve-env=NVD_API_KEY "$(command -v portgoblin)" scan -f scope.txt --save results.txt
 ```
 
+- `GITHUB_TOKEN` (optional) raises GitHub's rate limit of 60 requests an hour without one. It is only sent to api.github.com and never printed. Pass it through sudo the same way.
 - `--no-intel` turns version intelligence off, for offline use or when client data must not leave the box:
 
 ```bash
@@ -325,7 +330,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --no-intel --save results.txt
 - These lookups follow your proxy settings. Traffic to the client's hosts does not.
 - Results are cached for 24 hours in `~/.cache/portgoblin`.
 - **Limitations:**
-    - endoflife.date does not cover OpenSSH, IIS or vsftpd, and Windows Server is not mapped.
+    - Where neither endoflife.date nor `latest_sources.toml` covers a product, Latest is Unknown. IIS, FileZilla Server and IBM Db2 have no release list PortGoblin can read; see [Checks: Latest versions](checks.md#latest-versions).
     - searchsploit's `--json` output has not been checked on Kali. Run `searchsploit --json vsftpd 2.3.4` once to confirm it.
     - If NVD cannot be reached at all, PortGoblin stops asking it after the first failure and uses cached answers and searchsploit for the rest, as above.
 
@@ -358,7 +363,7 @@ portgoblin import full-tcp.xml --json results.json --html report.html
 | 203.0.113.11:6379/tcp | Redis key-value store | 7.0.15 | Unsupported (latest 8.12.0) | None known |
 
 - Host is `ip:port/proto`; Software and Installed version are as nmap reported them.
-- Latest version is the newest release endoflife.date lists for the product. `Unsupported (latest X)` or `Unsupported` when the installed release is end of life, `Unknown` when endoflife.date does not cover the product or did not answer.
+- Latest version is the newest stable release of the product, from the source in [Checks: Latest versions](checks.md#latest-versions). `Unsupported (latest X)` or `Unsupported` when the installed release is end of life, `X or later` for a release known to exist on a project's own site, `Replaced by …` for a replaced product, and `Unknown` when no source covers the product or the source did not answer.
 - CVEs lists every CVE matched for that version, worst CVSS first. `None known` only when NVD (or its cache) answered with none; `CVEs not checked` when no source answered, so a failed lookup never reads as a clean result.
 
 ## Commands and options
@@ -481,7 +486,7 @@ Unknown keys are refused.
 ## doctor and update
 
 - `doctor` shows each tool with its version and install command, whether netexec's share check writes, whether PortGoblin runs as root, the cache and feed dates, `NVD_API_KEY`, and the allowlisted scripts with their categories.
-- `update` refreshes the KEV feed and endoflife.date data, runs `searchsploit -u` (which uses `sudo apt` on Kali and may ask for a password), and reports where the Metasploit metadata is.
+- `update` refreshes the KEV feed and endoflife.date data, downloads the newest `latest_sources.toml` (used only once it validates, so new latest-release sources reach you without a new PortGoblin release), runs `searchsploit -u` (which uses `sudo apt` on Kali and may ask for a password), and reports where the Metasploit metadata is.
 
 ## Internal networks
 

@@ -645,6 +645,12 @@ def _epss(value: float | None) -> str:
     return f"{value:.2f}" if value is not None else "-"
 
 
+def latest_cell(row: VersionRow) -> str:
+    """The Latest cell: the newest release with its date and where it came from, for
+    example "10.6p2 (2026-07-01, GitHub openssh/openssh-portable)"."""
+    return row.latest_cell or "Unknown"
+
+
 def _intel_cells(row: VersionRow) -> list[str]:
     """CVEs, KEV, EPSS, Exploit-DB, Metasploit and End of life cells. A source that did not
     answer shows "?", never 0 or "-", so an unknown never reads as a clean result."""
@@ -704,8 +710,8 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
         console.print()
         return
     console.print(f"  Every row is {LABEL}.")
-    # "? (lookup failed)" and "NOT ASSESSED" need more room: use short headers sooner.
-    wide = console.width >= (130 if unchecked else 110)
+    # The Latest column needs room: below 150 columns the other headers are shortened.
+    wide = console.width >= (170 if unchecked else 150)
     edb, msf, eol = ("Exploit-DB", "Metasploit", "End of life") if wide else ("EDB", "MSF", "EOL")
     if not wide:
         console.print("  EDB = Exploit-DB, MSF = Metasploit, EOL = end of life.")
@@ -718,12 +724,14 @@ def _vulnerable_versions(console: Console, report: Report, verbose: bool) -> Non
     for column in ("CVEs", "KEV", "EPSS", edb, msf):
         table.add_column(column, justify="right", no_wrap=True)
     table.add_column(eol, overflow="fold", min_width=len(eol))
+    table.add_column("Latest", overflow="fold")
     for row in rows:
         table.add_row(
             row.target,
             escape(row.service),
             _level_label(row.level),
             *_intel_cells(row),
+            escape(latest_cell(row)),
         )
     console.print(table)
     if any(not r.cves_checked or r.unchecked for r in rows):

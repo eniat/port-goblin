@@ -12,10 +12,19 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
+from portgoblin.core import datafiles
 from portgoblin.intelligence.cache import Fetcher, FetchError, JsonCache, fetch_json
 from portgoblin.intelligence.nvd import vendor_product
 
 EOL_URL = "https://endoflife.date/api/v1/products/full"
+# rc, beta, alpha, dev and nightly builds, and short forms such as 4.0b1 or 2.0a3.
+PRERELEASE = re.compile(
+    r"(?i)(?:rc|beta|alpha|dev|nightly|preview|snapshot)\d*\b|-pre\b|(?<=\d)[ab]\d+$"
+)
+
+
+def is_prerelease(version: str) -> bool:
+    return bool(PRERELEASE.search(str(version)))
 
 
 @dataclass
@@ -42,6 +51,11 @@ class EolIndex:
                     if key:
                         self.by_cpe.setdefault(key.lower(), product["name"])
         for key, name in (aliases or {}).items():
+            if name in self.products:
+                self.by_cpe.setdefault(key.lower(), name)
+        # latest_sources.toml: CPEs nmap names differently from endoflife.date.
+        for key, entry in datafiles.latest_sources().items():
+            name = entry.get("endoflife")
             if name in self.products:
                 self.by_cpe.setdefault(key.lower(), name)
 
@@ -91,12 +105,35 @@ class EolIndex:
 
     @staticmethod
     def newest(releases: list[dict]) -> str | None:
-        """The latest version of the newest release cycle (by release date)."""
-        dated = [r for r in releases if (r.get("latest") or {}).get("name")]
-        if not dated:
+        found = EolIndex.newest_release(releases)
+        return found[0] if found else None
+
+    @staticmethod
+    def newest_release(releases: list[dict]) -> tuple[str, str | None] | None:
+        """(version, date) of the newest stable release: the latest release of the newest
+        release line, by release date. A line whose latest is a pre-release is skipped."""
+        stable = [
+            r
+            for r in releases
+            if (r.get("latest") or {}).get("name") and not is_prerelease(r["latest"]["name"])
+        ]
+        if not stable:
             return None
-        newest = max(dated, key=lambda r: str(r.get("releaseDate") or ""))
-        return str(newest["latest"]["name"])
+        newest = max(stable, key=lambda r: str(r.get("releaseDate") or ""))
+        latest = newest["latest"]
+        return str(latest["name"]), (str(latest.get("date") or "")[:10] or None)
+
+    def latest_for(self, cpe: str) -> tuple[str, str | None, str | None] | None:
+        """(product name, version, date) for a CPE's product, whatever line is installed."""
+        name = self.product_for(cpe)
+        return self.latest_of(name) if name else None
+
+    def latest_of(self, name: str) -> tuple[str, str | None, str | None] | None:
+        product = self.products.get(name)
+        if not product:
+            return None
+        found = self.newest_release(product.get("releases", []))
+        return (name, *found) if found else (name, None, None)
 
 
 def load_eol(
