@@ -40,6 +40,7 @@ class TargetSet:
     excluded_count: int
     hostnames: dict[str, list[str]] = field(default_factory=dict)
     excluded_ips: list[str] = field(default_factory=list)
+    ipv6: dict[str, list[str]] = field(default_factory=dict)  # hostname -> not scanned
 
     @property
     def host_count(self) -> int:
@@ -52,10 +53,21 @@ def resolve_hostname(name: str) -> list[str]:
         infos = socket.getaddrinfo(name, None, socket.AF_INET, socket.SOCK_STREAM)
     except socket.gaierror as exc:
         raise TargetError(f"Could not resolve hostname {name}: {exc.strerror}") from exc
-    ips = {info[4][0] for info in infos}
+    ips = {str(info[4][0]) for info in infos}
     if not ips:
         raise TargetError(f"Hostname {name} has no IPv4 address")
     return sorted(ips, key=ip_sort_key)
+
+
+def resolve_ipv6(name: str) -> list[str]:
+    """A hostname's IPv6 addresses, to report that they were not scanned. DNS lookup only."""
+    try:
+        infos = socket.getaddrinfo(name, None, socket.AF_INET6, socket.SOCK_STREAM)
+    except OSError:
+        return []
+    found = {ipaddress.IPv6Address(str(info[4][0]).partition("%")[0]) for info in infos}
+    # Some resolvers answer with the IPv4 address in IPv6 form.
+    return [str(ip) for ip in sorted(found) if ip.ipv4_mapped is None]
 
 
 def _valid_ipv4(text: str) -> ipaddress.IPv4Address:
@@ -149,6 +161,7 @@ def build_target_set(
     exclude_specs: list[str],
     max_hosts: int,
     resolver: Resolver = resolve_hostname,
+    resolver6: Resolver | None = None,
 ) -> TargetSet:
     if not specs:
         raise TargetError("No targets given")
@@ -174,6 +187,12 @@ def build_target_set(
     if not final:
         raise TargetError("No targets left after exclusions")
     hostnames = {ip: names for ip, names in hostnames.items() if ip in set(final)}
+    ipv6: dict[str, list[str]] = {}
+    if resolver6:
+        for name in dict.fromkeys(n for names in hostnames.values() for n in names):
+            addresses = resolver6(name)
+            if addresses:
+                ipv6[name] = addresses
     return TargetSet(
         targets=targets,
         exclusions=exclusions,
@@ -181,6 +200,7 @@ def build_target_set(
         excluded_count=len(included & excluded),
         hostnames=hostnames,
         excluded_ips=sorted(included & excluded, key=ip_sort_key),
+        ipv6=ipv6,
     )
 
 

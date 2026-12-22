@@ -15,7 +15,11 @@ from rich.console import Console
 from rich.markup import escape
 
 from portgoblin import TAGLINE, __version__
-from portgoblin.analysis.external import external_findings
+from portgoblin.analysis import compare as comparing
+from portgoblin.analysis.compare import CompareError, Earlier
+from portgoblin.analysis.external import external_findings, ipv6_findings
+from portgoblin.analysis.services import web_targets as find_web_targets
+from portgoblin.analysis.services import web_targets_text
 from portgoblin.analysis.versions import IntelResult, Sources, VersionIntel
 from portgoblin.core import datafiles, preflight
 from portgoblin.core.config import (
@@ -27,6 +31,7 @@ from portgoblin.core.config import (
     runs_dir,
 )
 from portgoblin.core.engine import (
+    EARLIER_FILE,
     Engine,
     Mode,
     RunNotFoundError,
@@ -39,7 +44,13 @@ from portgoblin.core.followup import FollowUpContext, FollowUps
 from portgoblin.core.models import CheckRecord, Finding, Report, ScanResult, Status
 from portgoblin.core.nmap_parser import parse_many
 from portgoblin.core.nmap_runner import NmapError, NmapRunner, find_script_db, parse_script_db
-from portgoblin.core.targets import TargetError, build_target_set, read_target_file, split_specs
+from portgoblin.core.targets import (
+    TargetError,
+    build_target_set,
+    read_target_file,
+    resolve_ipv6,
+    split_specs,
+)
 from portgoblin.intelligence.cache import USER_AGENT, FetchError, JsonCache
 from portgoblin.intelligence.eol import EOL_URL, load_eol
 from portgoblin.intelligence.epss import epss_scores
@@ -105,14 +116,16 @@ def _load_config(console: Console) -> tuple[Config, str]:
 
 @dataclass
 class Outputs:
-    """Where the report is written besides the terminal: --save, --json and --html."""
+    """Where the report is written besides the terminal: --save, --json, --html and
+    --web-targets."""
 
     save: Path | None = None
     json: Path | None = None
     html: Path | None = None
+    web_targets: Path | None = None
 
     def label(self) -> str | None:
-        paths = [str(p) for p in (self.save, self.json, self.html) if p]
+        paths = [str(p) for p in (self.save, self.json, self.html, self.web_targets) if p]
         return ", ".join(paths) or None
 
 
@@ -148,13 +161,31 @@ def _choose_outputs(
     save: Path | None,
     json_out: Path | None,
     html_out: Path | None,
+    web_targets: Path | None,
     assume_yes: bool,
 ) -> Outputs:
     return Outputs(
         _choose_path(console, save, assume_yes, "--save"),
         _choose_path(console, json_out, assume_yes, "--json"),
         _choose_path(console, html_out, assume_yes, "--html"),
+        _choose_path(console, web_targets, assume_yes, "--web-targets"),
     )
+
+
+def _load_earlier(console: Console, path: Path | None) -> Earlier | None:
+    """The --compare file, read before any traffic is sent."""
+    if path is None:
+        return None
+    try:
+        return comparing.load(path)
+    except CompareError as exc:
+        raise _fail(console, str(exc), 2) from exc
+
+
+def _compare(report: Report, earlier: Earlier | None, name: str) -> None:
+    if earlier is not None:
+        now = Earlier.model_validate(export.document(report))
+        report.comparison = comparing.compare(earlier, now, report, name)
 
 
 def _intel_label(no_intel: bool) -> str:
@@ -234,7 +265,8 @@ def _scan_report(
     state = engine.state
     findings = (followups.findings if followups else []) + (intel.findings if intel else [])
     if state.options.mode is Mode.EXTERNAL:
-        findings += external_findings(result)
+        findings += external_findings(result, intel.kev if intel else None)
+    findings += ipv6_findings(state.ipv6, state.hostnames)
     return Report(
         source="scan",
         mode=state.options.mode.value,
@@ -253,7 +285,10 @@ def _scan_report(
         run_id=state.run_id,
         tcp_scanned=state.options.tcp,
         udp_scanned=state.options.udp,
+        top_udp=state.options.top_udp if state.options.udp else None,
+        ipv6=state.ipv6,
         checks_run=followups is not None,
+        checked=followups.checked if followups else set(),
         check_log=followups.ctx.records if followups else [],
         intel_run=intel is not None,
         version_rows=intel.rows if intel else [],
@@ -279,9 +314,25 @@ def _output(console: Console, report: Report, outputs: Outputs, verbose: bool) -
         _write(console, outputs.json, export.to_json(report), "JSON saved to")
     if outputs.html:
         _write(console, outputs.html, export.to_html(report), "HTML report saved to")
+    if outputs.web_targets:
+        urls, left_out = find_web_targets(report.scan, report.hostnames)
+        what = f"{len(urls)} web target{'' if len(urls) == 1 else 's'} saved to"
+        _write(console, outputs.web_targets, web_targets_text(urls), what)
+        if left_out:
+            console.print(
+                f"Left out of the web targets: {', '.join(left_out)} looks like a CDN. Give the "
+                "hostname as the target to include it."
+            )
 
 
-def _execute(console: Console, engine: Engine, outputs: Outputs, verbose: bool) -> None:
+def _execute(
+    console: Console,
+    engine: Engine,
+    outputs: Outputs,
+    verbose: bool,
+    earlier: Earlier | None = None,
+) -> None:
+    earlier_name = engine.state.compare_path or ""
     followups: FollowUps | None = None
     intel: IntelResult | None = None
     try:
@@ -304,6 +355,7 @@ def _execute(console: Console, engine: Engine, outputs: Outputs, verbose: bool) 
         engine.state.status = RunStatus.INTERRUPTED
         engine.save_state()
         report = _scan_report(engine, engine.collect(tolerant=True), True, followups)
+        _compare(report, earlier, earlier_name)
         _output(console, report, outputs, verbose)
         console.print(f"Working directory kept: {escape(str(engine.workdir))}")
         console.print(f"Resume with: portgoblin resume {engine.state.run_id}")
@@ -311,12 +363,14 @@ def _execute(console: Console, engine: Engine, outputs: Outputs, verbose: bool) 
     except NmapError as exc:
         console.print(f"[red]Scan stopped:[/red] {escape(str(exc))}")
         report = _scan_report(engine, engine.collect(tolerant=True), True, followups)
+        _compare(report, earlier, earlier_name)
         _output(console, report, outputs, verbose)
         console.print(f"Working directory kept: {escape(str(engine.workdir))}")
         console.print(f"Resume with: portgoblin resume {engine.state.run_id}")
         raise typer.Exit(1) from None
 
     report = _scan_report(engine, result, False, followups, intel)
+    _compare(report, earlier, earlier_name)
     _output(console, report, outputs, verbose)
     if engine.state.keep_raw:
         copied = engine.keep_raw_files(Path(engine.state.keep_raw))
@@ -386,6 +440,18 @@ def scan(
     html_out: Path | None = typer.Option(
         None, "--html", metavar="FILE", help="Also write an HTML report."
     ),
+    web_targets: Path | None = typer.Option(
+        None,
+        "--web-targets",
+        metavar="FILE",
+        help="Also write the web services as URLs, one per line, for probegoblin scan -f.",
+    ),
+    compare: Path | None = typer.Option(
+        None,
+        "--compare",
+        metavar="OLD.json",
+        help="Show what changed since an earlier --json file.",
+    ),
     keep_raw: Path | None = typer.Option(
         None,
         "--keep-raw",
@@ -413,11 +479,14 @@ def scan(
         exclude_specs = split_specs(exclude or [])
         if exclude_file:
             exclude_specs += read_target_file(exclude_file)
-        target_set = build_target_set(specs, exclude_specs, config.scan.max_hosts)
+        target_set = build_target_set(
+            specs, exclude_specs, config.scan.max_hosts, resolver6=resolve_ipv6
+        )
     except TargetError as exc:
         raise _fail(console, str(exc), 2) from exc
 
-    outputs = _choose_outputs(console, save, json_out, html_out, yes)
+    outputs = _choose_outputs(console, save, json_out, html_out, web_targets, yes)
+    earlier = _load_earlier(console, compare)
     mode = Mode.INTERNAL if internal else Mode.EXTERNAL
     options = ScanOptions(
         mode=mode,
@@ -462,9 +531,11 @@ def scan(
         keep_raw=str(keep_raw) if keep_raw else None,
         json_path=str(outputs.json) if outputs.json else None,
         html_path=str(outputs.html) if outputs.html else None,
+        web_targets_path=str(outputs.web_targets) if outputs.web_targets else None,
+        compare=compare,
     )
     console.print(f"Run {engine.state.run_id} started")
-    _execute(console, engine, outputs, verbose)
+    _execute(console, engine, outputs, verbose, earlier)
 
 
 @app.command()
@@ -475,6 +546,18 @@ def resume(
     ),
     html_out: Path | None = typer.Option(
         None, "--html", metavar="FILE", help="Also write an HTML report."
+    ),
+    web_targets: Path | None = typer.Option(
+        None,
+        "--web-targets",
+        metavar="FILE",
+        help="Also write the web services as URLs, one per line, for probegoblin scan -f.",
+    ),
+    compare: Path | None = typer.Option(
+        None,
+        "--compare",
+        metavar="OLD.json",
+        help="Show what changed since an earlier --json file.",
     ),
     yes: bool = typer.Option(False, "--yes", "-y", help="Skip the Proceed? prompt."),
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Show every port per host."),
@@ -502,17 +585,24 @@ def resume(
         console.print("Stopped. No traffic was sent.")
         raise typer.Exit(1)
     # The output files of an interrupted run belong to that run, so they are overwritten.
-    # --json and --html given now add to (or replace) the ones chosen at the start.
+    # Outputs given now add to (or replace) the ones chosen at the start.
     outputs = Outputs(
         Path(state.save_path) if state.save_path else None,
         _choose_path(console, json_out, yes, "--json") if json_out else None,
         _choose_path(console, html_out, yes, "--html") if html_out else None,
+        _choose_path(console, web_targets, yes, "--web-targets") if web_targets else None,
     )
     if outputs.json is None and state.json_path:
         outputs.json = Path(state.json_path)
     if outputs.html is None and state.html_path:
         outputs.html = Path(state.html_path)
-    _execute(console, engine, outputs, verbose)
+    if outputs.web_targets is None and state.web_targets_path:
+        outputs.web_targets = Path(state.web_targets_path)
+    earlier = _load_earlier(console, compare or engine.earlier_file)
+    if compare:
+        state.compare_path = str(compare)
+        shutil.copyfile(compare, engine.workdir / EARLIER_FILE)
+    _execute(console, engine, outputs, verbose, earlier)
 
 
 @app.command("import")
@@ -533,6 +623,18 @@ def import_(
     html_out: Path | None = typer.Option(
         None, "--html", metavar="FILE", help="Also write an HTML report."
     ),
+    web_targets: Path | None = typer.Option(
+        None,
+        "--web-targets",
+        metavar="FILE",
+        help="Also write the web services as URLs, one per line, for probegoblin scan -f.",
+    ),
+    compare: Path | None = typer.Option(
+        None,
+        "--compare",
+        metavar="OLD.json",
+        help="Show what changed since an earlier --json file.",
+    ),
     internal: bool = typer.Option(
         False, "--internal", help="The scan was internal: no exposure or provider findings."
     ),
@@ -552,7 +654,8 @@ def import_(
     """Analyse existing nmap XML files instead of scanning."""
     console = terminal.make_console(no_color)
     terminal.art_banner(console)
-    outputs = _choose_outputs(console, save, json_out, html_out, yes)
+    outputs = _choose_outputs(console, save, json_out, html_out, web_targets, yes)
+    earlier = _load_earlier(console, compare)
     result = parse_many(files)
     if not result.hosts and len(result.parse_errors) == len(files):
         for error in result.parse_errors:
@@ -573,7 +676,7 @@ def import_(
         if intel:
             findings += intel.findings
     if not internal:
-        findings += external_findings(result)
+        findings += external_findings(result, intel.kev if intel else None)
     report = Report(
         source="import",
         mode=(Mode.INTERNAL if internal else Mode.EXTERNAL).value,
@@ -584,12 +687,14 @@ def import_(
         tcp_scanned=any(p.protocol == "tcp" for h in result.hosts.values() for p in h.ports),
         udp_scanned=any(p.protocol == "udp" for h in result.hosts.values() for p in h.ports),
         checks_run=followups is not None,
+        checked=followups.checked if followups else set(),
         check_log=followups.ctx.records if followups else [],
         intel_run=intel is not None,
         version_rows=intel.rows if intel else [],
         intel_missing=intel.missing if intel else [],
         intel_notes=intel.notes if intel else [],
     )
+    _compare(report, earlier, str(compare))
     _output(console, report, outputs, verbose)
     if followups and followups.interrupted:
         raise typer.Exit(EXIT_INTERRUPTED)

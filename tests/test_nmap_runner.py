@@ -1,9 +1,11 @@
 import asyncio
+import subprocess
 import time
 from pathlib import Path
 
 import pytest
 
+from portgoblin.core import nmap_runner
 from portgoblin.core.config import Config
 from portgoblin.core.nmap_runner import (
     SAFE_DEFAULT_SCRIPTS,
@@ -18,6 +20,7 @@ from portgoblin.core.nmap_runner import (
     tcp_all_cmd,
     tcp_svc_cmd,
     udp_cmd,
+    udp_ports,
 )
 
 T = Path("/w/chunk_000/targets.txt")
@@ -66,6 +69,23 @@ def test_udp_command_has_no_min_rate():
     joined = " ".join(cmd)
     assert "--min-rate" not in cmd
     assert "-sU -Pn --top-ports 100 -sV --version-intensity 0 -T3 --max-retries 1" in joined
+
+
+def test_udp_ports_are_nmap_s_own_list_plus_the_ones_it_leaves_out(monkeypatch):
+    printed = "# Nmap 7.94SVN scan\n# Ports scanned: TCP(0;) UDP(4;53,67-68,123) SCTP(0;)\n"
+    asked = []
+
+    def run(cmd, **kwargs):
+        asked.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, printed, "")
+
+    monkeypatch.setattr(nmap_runner.subprocess, "run", run)
+    assert udp_ports(4) == "53,67,68,123,1194,3702,11211"
+    assert asked == [["nmap", "-v", "-oG", "-", "-sU", "--top-ports", "4"]]  # no target
+    cmd = udp_cmd(T, Path("/w/udp"), 4, None, "30s", ports=udp_ports(4))
+    assert "--top-ports" not in cmd and cmd[cmd.index("-p") + 1].endswith("1194,3702,11211")
+    printed = "nothing useful"
+    assert udp_ports(4) is None  # then --top-ports is used as before
 
 
 def test_resume_command_takes_no_other_options():

@@ -25,6 +25,7 @@ def load_checks() -> list[BaseCheck]:
             and obj not in (ScriptCheck, DirectCheck)
             and obj.__module__ == module.__name__
             and not inspect.isabstract(obj)
+            and not obj.__name__.startswith("_")  # shared by the checks in the module
             and getattr(obj, "check_id", None)
         ]
         classes.sort(key=lambda c: inspect.getsourcelines(c)[1])

@@ -1,8 +1,11 @@
-"""CPE to CVE lookups with the NVD CVE API 2.0 (virtualMatchString).
+"""CPE to CVE lookups with the NVD CVE API 2.0 (cpeName and isVulnerable).
 
-Checked against the live API (November 2026):
-- virtualMatchString with a versioned CPE also matches version ranges in NVD's
-  configurations, so no local range matching is needed.
+Checked against the live API (December 2026):
+- cpeName returns the CVEs whose configuration covers that version, ranges included, and
+  isVulnerable leaves out those where the product is only what the affected one runs on.
+  virtualMatchString, used before 0.1.4, does not: for Apache httpd 2.4.18 it returned
+  CVE-2021-41773, which only affects 2.4.49, and missed CVEs that do apply.
+- cpeName also answers for versions that are not in NVD's CPE dictionary.
 - nmap writes OpenSSH versions as 8.9p1, and NVD matches that form.
 - nmap and NVD sometimes disagree on the vendor (nmap cpe:/a:vsftpd:vsftpd, NVD
   vsftpd_project), which returns nothing. Then the CPE dictionary is searched with a
@@ -24,7 +27,16 @@ from portgoblin.intelligence.cache import Fetcher, FetchError, JsonCache, fetch_
 
 CVE_API = "https://services.nvd.nist.gov/rest/json/cves/2.0"
 CPE_API = "https://services.nvd.nist.gov/rest/json/cpes/2.0"
+# Products NVD lists under a newer vendor, with few or no CVEs left under nmap's. Both are
+# looked up. Checked against the live API (December 2026).
+NVD_VENDORS = {
+    "igor_sysoev:nginx": "f5",
+    "nginx:nginx": "f5",
+    "mysql:mysql": "oracle",
+    "redislabs:redis": "redis",
+}
 PAGE = 2000
+CVE_CACHE = "nvd-cve-names"  # not "nvd-cves", which holds answers from before 0.1.4
 RETRY_STATUSES = (403, 429, 500, 502, 503, 504)
 
 _UNRESERVED = re.compile(r"[A-Za-z0-9_\-.]")
@@ -190,7 +202,7 @@ class NvdClient:
         raise FetchError("unreachable")
 
     def _cves(self, cpe23: str, cache_only: bool = False) -> list[Cve]:
-        cached = self.cache.get("nvd-cves", cpe23, allow_stale=cache_only)
+        cached = self.cache.get(CVE_CACHE, cpe23, allow_stale=cache_only)
         if cached is not None:
             return [Cve(**c) for c in cached]
         if cache_only:
@@ -199,15 +211,15 @@ class NvdClient:
         start = 0
         while True:
             query = urllib.parse.urlencode(
-                {"virtualMatchString": cpe23, "resultsPerPage": PAGE, "startIndex": start}
+                {"cpeName": cpe23, "resultsPerPage": PAGE, "startIndex": start}
             )
-            payload = self._get(f"{CVE_API}?{query}")
+            payload = self._get(f"{CVE_API}?{query}&isVulnerable")
             cves += parse_cves(payload)
             total = int(payload.get("totalResults", 0))
             start += int(payload.get("resultsPerPage", PAGE)) or PAGE
             if start >= total:
                 break
-        self.cache.set("nvd-cves", cpe23, [c.__dict__ for c in cves])
+        self.cache.set(CVE_CACHE, cpe23, [c.__dict__ for c in cves])
         return cves
 
     def _vendors_for(self, cpe23: str, cache_only: bool = False) -> list[str]:
@@ -236,7 +248,15 @@ class NvdClient:
         not answer. It raises FetchError when an answer it needs was never saved."""
         cpe23 = cpe22_to_23(cpe) or cpe
         result = CpeResult(cpe=cpe23, queried=cpe23, cves=self._cves(cpe23, cache_only))
-        if not result.cves:
+        newer = NVD_VENDORS.get(vendor_product(cpe23) or "")
+        if newer:
+            result.queried = with_vendor(cpe23, newer)
+            known = {c.cve_id for c in result.cves}
+            result.cves += [
+                c for c in self._cves(result.queried, cache_only) if c.cve_id not in known
+            ]
+            result.note = f"NVD also lists this product under vendor {newer}"
+        elif not result.cves:
             vendors = self._vendors_for(cpe23, cache_only)
             original = split23(cpe23)[3]
             if len(vendors) == 1 and vendors[0] != original:
@@ -245,6 +265,6 @@ class NvdClient:
                 result.cves = self._cves(mapped, cache_only)
                 result.note = f"NVD lists this product under vendor {vendors[0]}, not {original}"
         if cache_only:
-            saved = self.cache.saved_at("nvd-cves", result.queried)
+            saved = self.cache.saved_at(CVE_CACHE, result.queried)
             result.cached = date.fromtimestamp(saved).isoformat() if saved else "unknown date"
         return result

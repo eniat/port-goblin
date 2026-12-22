@@ -9,6 +9,7 @@ import os
 import re
 import shutil
 import signal
+import subprocess
 import termios
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -28,6 +29,9 @@ DISCOVERY_PROBES = [
     "-PS21,22,25,80,135,139,443,445,3389",
     "-PA80,443",
 ]
+
+# OpenVPN, WS-Discovery and Memcached: often exposed, and not in nmap's top 200 UDP ports.
+EXTRA_UDP = (1194, 3702, 11211)
 
 PROGRESS_RE = re.compile(
     r"^(?P<task>.+?) Timing: About (?P<pct>\d+(?:\.\d+)?)% done"
@@ -139,6 +143,30 @@ def tcp_svc_cmd(
     ]
 
 
+def udp_ports(top_udp: int) -> str | None:
+    """nmap's own top UDP ports plus EXTRA_UDP, for -p: nmap refuses --top-ports together with
+    a port list. Without a target nmap only prints its list and sends nothing. None if it did
+    not print one."""
+    try:
+        proc = subprocess.run(
+            ["nmap", "-v", "-oG", "-", "-sU", "--top-ports", str(top_udp)],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    match = re.search(r"UDP\(\d+;([\d,-]+)\)", proc.stdout)
+    if not match:
+        return None
+    ports: set[int] = set(EXTRA_UDP)
+    for part in match.group(1).split(","):
+        start, _, end = part.partition("-")
+        ports.update(range(int(start), int(end or start) + 1))
+    return ",".join(str(p) for p in sorted(ports))
+
+
 def udp_cmd(
     targets_file: Path,
     out_base: Path,
@@ -146,14 +174,14 @@ def udp_cmd(
     exclude_file: Path | None,
     stats_every: str,
     max_rate: int | None = None,
+    ports: str | None = None,
 ) -> list[str]:
     # No --min-rate on UDP: it causes ports to be missed.
     return [
         "nmap",
         "-sU",
         "-Pn",
-        "--top-ports",
-        str(top_udp),
+        *(["-p", ports] if ports else ["--top-ports", str(top_udp)]),
         "-sV",
         "--version-intensity",
         "0",
@@ -266,10 +294,10 @@ class NmapRunner:
         self.interrupt_grace = interrupt_grace
 
     async def run(self, cmd: list[str], on_line: LineCallback | None = None) -> RunResult:
-        try:
+        master: int | None = None
+        slave: int | None = None
+        with contextlib.suppress(OSError):  # then nmap runs in its own session instead
             master, slave = os.openpty()
-        except OSError:
-            master = slave = None
         try:
             proc = await asyncio.create_subprocess_exec(
                 *cmd,
@@ -282,6 +310,7 @@ class NmapRunner:
         finally:
             if slave is not None:
                 os.close(slave)
+        assert proc.stdout and proc.stderr  # both are pipes, see above
         stderr_task = asyncio.create_task(proc.stderr.read())
         try:
             while True:

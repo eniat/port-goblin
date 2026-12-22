@@ -300,6 +300,10 @@ def build_plan(
                     f"{ip} reverse DNS {names[ip]} looks like {provider.name}. Confirm the "
                     "address is the client's to authorise."
                 )
+    for name, addresses in target_set.ipv6.items():
+        warnings.append(
+            f"{name} also has an IPv6 address, {', '.join(addresses)}. PortGoblin scans IPv4 only."
+        )
     return PreflightPlan(
         target_set, options, tools, estimate(target_set.host_count, options, udp_parallel), warnings
     )

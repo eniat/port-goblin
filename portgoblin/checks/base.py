@@ -138,6 +138,8 @@ class BaseCheck:
 
 class ScriptCheck(BaseCheck):
     scripts: ClassVar[tuple[str, ...]] = ()
+    # Reads scripts the service scan ran, and matches only a port that has something to report.
+    collected: ClassVar[bool] = False
     script_args: ClassVar[str | None] = None
 
     def host_args(self, host: Host) -> str | None:

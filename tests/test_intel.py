@@ -90,7 +90,7 @@ class FakeFetch:
         query = parse_qs(urlparse(url).query)
         if "cpeMatchString" in query:
             return load("nvd_cpes_wildcard_vsftpd_2.3.4.json")
-        match = query["virtualMatchString"][0]
+        match = query["cpeName"][0]
         return {
             "cpe:2.3:a:vsftpd:vsftpd:2.3.4:*:*:*:*:*:*:*": load(
                 "nvd_vsftpd_vsftpd_2.3.4_empty.json"
@@ -118,7 +118,29 @@ def test_nvd_maps_vendor_when_nmap_and_nvd_disagree(tmp_path):
     assert result.queried.startswith("cpe:2.3:a:vsftpd_project:vsftpd:2.3.4")
     assert "vsftpd_project" in result.note
     assert len(fetch.urls) == 3
-    assert "virtualMatchString" in fetch.urls[0] and "cpeMatchString" in fetch.urls[1]
+    assert "cpeName" in fetch.urls[0] and "cpeMatchString" in fetch.urls[1]
+
+
+def test_nvd_is_asked_for_the_exact_version(tmp_path):
+    """virtualMatchString gave Apache httpd 2.4.18 CVEs that only affect 2.4.49."""
+    fetch = FakeFetch()
+    client, _ = nvd(tmp_path, fetch)
+    client.lookup("cpe:/a:openbsd:openssh:8.9p1")
+    query = parse_qs(urlparse(fetch.urls[0]).query, keep_blank_values=True)
+    assert query["cpeName"] == ["cpe:2.3:a:openbsd:openssh:8.9p1:*:*:*:*:*:*:*"]
+    assert "isVulnerable" in query and "virtualMatchString" not in query
+
+
+def test_a_product_nvd_moved_is_looked_up_under_both_vendors(tmp_path):
+    def fetch(url, timeout, headers):
+        vendor = parse_qs(urlparse(url).query)["cpeName"][0].split(":")[3]
+        ids = {"mysql": ["CVE-1", "CVE-2"], "oracle": ["CVE-2", "CVE-3"]}[vendor]
+        return {"totalResults": 2, "vulnerabilities": [{"cve": {"id": i}} for i in ids]}
+
+    client, _ = nvd(tmp_path, fetch)
+    result = client.lookup("cpe:/a:mysql:mysql:5.7.33")
+    assert [c.cve_id for c in result.cves] == ["CVE-1", "CVE-2", "CVE-3"]
+    assert result.note == "NVD also lists this product under vendor oracle"
 
 
 def test_nvd_results_are_cached(tmp_path):

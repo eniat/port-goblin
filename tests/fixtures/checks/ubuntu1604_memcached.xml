@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/bin/../share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.94SVN scan initiated Tue Dec 22 12:52:37 2026 as: nmap -Pn -sV -&#45;script memcached-info -p 11211 -T3 -oX memtcp.xml 127.0.0.21 -->
+<nmaprun scanner="nmap" args="nmap -Pn -sV -&#45;script memcached-info -p 11211 -T3 -oX memtcp.xml 127.0.0.21" start="1797943957" startstr="Tue Dec 22 12:52:37 2026" version="7.94SVN" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="1" services="11211"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<host starttime="1797943957" endtime="1797943963"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="127.0.0.21" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+<ports><port protocol="tcp" portid="11211"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="memcached" product="Memcached" version="1.4.25" extrainfo="uptime 78 seconds; Ubuntu" ostype="Linux" method="probed" conf="10"><cpe>cpe:/a:memcached:memcached:1.4.25</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service><script id="memcached-info" output="&#xa;  Process ID: 13978&#xa;  Uptime: 78 seconds&#xa;  Server time: 2026-12-22T12:52:42&#xa;  Architecture: 64 bit&#xa;  Used CPU (user): 0.000000&#xa;  Used CPU (system): 0.006658&#xa;  Current connections: 6&#xa;  Total connections: 10&#xa;  Maximum connections: 1024&#xa;  TCP Port: 11211&#xa;  UDP Port: 11211&#xa;  Authentication: no"><elem key="Process ID">13978</elem>
+<elem key="Uptime">78 seconds</elem>
+<elem key="Server time">2026-12-22T12:52:42</elem>
+<elem key="Architecture">64 bit</elem>
+<elem key="Used CPU (user)">0.000000</elem>
+<elem key="Used CPU (system)">0.006658</elem>
+<elem key="Current connections">6</elem>
+<elem key="Total connections">10</elem>
+<elem key="Maximum connections">1024</elem>
+<elem key="TCP Port">11211</elem>
+<elem key="UDP Port">11211</elem>
+<elem key="Authentication">no</elem>
+</script></port>
+</ports>
+<times srtt="58" rttvar="5000" to="100000"/>
+</host>
+<runstats><finished time="1797943963" timestr="Tue Dec 22 12:52:43 2026" summary="Nmap done at Tue Dec 22 12:52:43 2026; 1 IP address (1 host up) scanned in 6.29 seconds" elapsed="6.29" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>

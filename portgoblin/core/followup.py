@@ -12,7 +12,7 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from pathlib import Path
-from typing import BinaryIO
+from typing import IO
 
 from portgoblin.checks import load_checks
 from portgoblin.checks.base import (
@@ -72,7 +72,7 @@ def _opener() -> urllib.request.OpenerDirector:
     )
 
 
-def read_capped(stream: BinaryIO, limit: int = HTTP_BODY_LIMIT) -> tuple[bytes, bool]:
+def read_capped(stream: IO[bytes], limit: int = HTTP_BODY_LIMIT) -> tuple[bytes, bool]:
     """Up to `limit` bytes, and whether more followed. A body that fills the limit exactly
     is only complete if one more read finds nothing."""
     chunks: list[bytes] = []
@@ -220,6 +220,7 @@ class FollowUps:
         self.reporter = reporter or NullReporter()
         self.checks = checks if checks is not None else load_checks()
         self.findings: list[Finding] = []  # kept up to date so Ctrl+C keeps results so far
+        self.checked: set[str] = set()  # "SSH 10.0.0.5:22", see Report.checked
         self.interrupted = False
 
     def plan(self, result: ScanResult) -> list[tuple[Host, list[tuple[BaseCheck, list[Port]]]]]:
@@ -233,6 +234,7 @@ class FollowUps:
 
     async def run(self, result: ScanResult) -> list[Finding]:
         self.findings = []
+        self.checked = set()
         plan = self.plan(result)
         self.workdir.mkdir(parents=True, exist_ok=True)
         for index, (host, matched) in enumerate(plan, start=1):
@@ -240,8 +242,19 @@ class FollowUps:
             self.reporter.phase_start(key, f"Follow-up checks {host.address} ({index}/{len(plan)})")
             try:
                 self.findings += await self._host(host, matched)
+                self.checked |= {
+                    f"{check.prefix} {p.label_on(host)}" for check, ports in matched for p in ports
+                }
             finally:
                 self.reporter.phase_end(key)
+        for host in result.live_hosts():
+            self.checked |= {
+                f"{check.prefix} {port.label_on(host)}"
+                for check in self.checks
+                if getattr(check, "collected", False)
+                for port in host.ports
+                if port.state == "open" and port.default_scripts
+            }
         return self.findings
 
     def _already_ran(self, script: str, ports: list[Port], host: Host) -> bool:

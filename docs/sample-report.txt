@@ -1,34 +1,64 @@
-PortGoblin 0.1.3 | Knocking on every door
+PortGoblin 0.1.4 | Knocking on every door
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Mode      External | Cautious (-T3, min-rate 100)                                                                    │
-│ Targets   web.lab, fs01.lab, 127.0.0.5 (4 hosts)                                                                     │
-│ Live      4 hosts with open ports | 12 TCP open                                                                      │
-│ Duration  5m                                                                                                         │
-│ Results   1 critical | 1 high | 3 medium | 2 low | 1 info | 0 manual checks | 0 observations | 0 not assessed        │
+│ Targets   web.lab, fs01.lab, mail.lab (4 hosts)                                                                      │
+│ Live      4 hosts with open ports | 23 TCP open | 3 UDP open | 3 UDP open|filtered                                   │
+│ Duration  1m                                                                                                         │
+│ Results   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 manual checks | 1 observation | 3 not assessed        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-Overview   4 hosts with open ports, 8 findings
+Overview   4 hosts with open ports, 32 findings
                                                                                                                         
-  ID           Finding                                        127.0.0.2   127.0.0.3   127.0.0.4   127.0.0.5             
- ───────────────────────────────────────────────────────────────────────────────────────────────────────────            
-  REDIS-001    Unauthenticated Redis                              ·           ·          CRIT         ·                 
-  TLS-001      Anonymous key exchange cipher suites offered       ·           ·          HIGH         ·                 
-  SSH-001      Weak SSH algorithms offered                       LOW         LOW         MED          ·                 
-  EXPOSE-001   Database service exposed to the internet           ·           ·          MED          ·                 
-  FTP-001      Anonymous FTP login allowed                        ·           ·          MED          ·                 
-  TLS-002      Legacy SSL or TLS protocols offered               LOW         LOW         LOW          ·                 
-  TLS-003      Self-signed TLS certificate                       LOW         LOW         LOW          ·                 
-  EXPOSE-002   SSH exposed to the internet                       INFO        INFO        INFO         ·                 
+  ID              Finding                                            127.0.0.2   127.0.0.3   127.0.0.4   127.0.0.21     
+ ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
+  REDIS-001       Unauthenticated Redis                                  ·           ·          CRIT         ·          
+  VER-001         Apache httpd 2.4.18: KEV-listed CVE and                ·           ·           ·          CRIT        
+                  Metasploit module                                                                                     
+  VER-002         Samba smbd 4.3.11-Ubuntu: KEV-listed CVE and           ·           ·           ·          CRIT        
+                  Metasploit module                                                                                     
+  TLS-001         Anonymous key exchange cipher suites offered          HIGH        HIGH        HIGH         ·          
+  VER-003         OpenSSH 9.6p1: KEV-listed CVE and Metasploit          HIGH        HIGH        HIGH         ·          
+                  module                                                                                                
+  VER-004         nginx 1.24.0: KEV-listed CVE                          HIGH        HIGH        HIGH         ·          
+  EXPOSE-001      File sharing or RPC service exposed to the             ·           ·           ·          HIGH        
+                  internet                                                                                              
+  MEMCACHED-001   Unauthenticated Memcached                              ·           ·           ·          HIGH        
+  WEB-001         Basic authentication over plain HTTP                   ·           ·           ·          HIGH        
+  EOL-004         End-of-life software: nginx 1.24 ended                MED         MED         MED          ·          
+                  2024-04-23                                                                                            
+  SSH-001         Weak SSH algorithms offered                           LOW         LOW         MED          ·          
+  EXPOSE-002      Database service exposed to the internet               ·           ·          MED          MED        
+  DNS-001         Open DNS recursion                                     ·           ·           ·           MED        
+  EOL-001         End-of-life software: Memcached 1.4 ended              ·           ·           ·           MED        
+                  2017-07-21                                                                                            
+  EOL-002         End-of-life software: Redis 7.0 ended 2024-07-29       ·           ·          MED          ·          
+  EOL-003         End-of-life software: Samba 4.3 ended 2017-03-07       ·           ·           ·           MED        
+  FTP-001         Anonymous FTP login allowed                            ·           ·          MED          ·          
+  MAIL-001        Mail login allowed without encryption                  ·           ·           ·           MED        
+  SMB-001         SMB signing weaknesses                                 ·           ·           ·           MED        
+  SMB-002         SMBv1 enabled                                          ·           ·           ·           MED        
+  SMB-003         SMB null session share listing                         ·           ·           ·           MED        
+  SMB-004         SMB guest session share listing                        ·           ·           ·           MED        
+  TLS-002         Weak TLS cipher suites offered                         ·           ·           ·           MED        
+  TLS-003         64-bit block cipher suites offered                     ·           ·           ·           MED        
+  TLS-004         Weak TLS certificate key or signature                  ·           ·           ·           MED        
+  VER-005         ISC BIND 9.10.3-P4: Metasploit module                  ·           ·           ·           MED        
+  TLS-006         Self-signed TLS certificate                           LOW         LOW         LOW          LOW        
+  TLS-005         Legacy SSL or TLS protocols offered                   LOW         LOW          ·           LOW        
+  EXPOSE-003      SSH exposed to the internet                           INFO        INFO        INFO         ·          
+  MAIL-002        SMTP VRFY or EXPN offered                              ·           ·           ·          INFO        
+  NTP-001         NTP discloses version and host details                 ·           ·           ·          INFO        
+  SCOPE-001       Certificate names not in the scope                    OBS         OBS          ·           OBS        
                                                                                                                         
-               Manual checks                                      0           0           0           0                 
-               Not assessed                                       0           0           0           0                 
-               Open TCP/UDP                                      3/0         3/0         5/0         1/0                
+                  Manual checks                                          0           0           0           3          
+                  Not assessed                                           1           1           1           2          
+                  Open TCP/UDP                                          3/0         3/0         5/0         12/3        
                                                                                                                         
   No open ports    none  
   Down or skipped  none  
 
-Findings across 4 hosts   1 critical | 1 high | 3 medium | 2 low | 1 info
+Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 manual checks | 1 observation
 
    CRITICAL   REDIS-001  Unauthenticated Redis   1 of 4 hosts
     127.0.0.4:6379/tcp
@@ -39,15 +69,144 @@ Findings across 4 hosts   1 critical | 1 high | 3 medium | 2 low | 1 info
       Reproduce    nmap -Pn -sV --script redis-info -p 6379 127.0.0.4                                                   
                    redis-cli -h 127.0.0.4 -p 6379 INFO server                                                           
 
-   HIGH   TLS-001  Anonymous key exchange cipher suites offered   1 of 4 hosts
+   CRITICAL   VER-001  Apache httpd 2.4.18: KEV-listed CVE and Metasploit module   1 of 4 hosts
+    Observed     Apache httpd 2.4.18                                                                                    
+                   CVE-2021-40438; CVSS 9.0 (v3.1); CISA KEV; EPSS 1.00                                                 
+                   CVE-2024-38475; CVSS 9.1 (v3.1); CISA KEV; EPSS 1.00                                                 
+                   CVE-2019-0211; CVSS 7.8 (v3.1); CISA KEV; EPSS 0.65                                                  
+                   CVE-2024-38474; CVSS 9.8 (v3.1); CISA KEV; EPSS 0.04                                                 
+                 (+2 more, --verbose shows all)                                                                         
+    127.0.0.21:80/tcp   nmap -Pn -sV -p 80 127.0.0.21                                                                   
+    127.0.0.21:443/tcp  nmap -Pn -sV -p 80 127.0.0.21                                                                   
+                        searchsploit --cve CVE-2021-40438                                                               
+    Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
+                 module. The match is by version only and unconfirmed: confirm the version and patch level before       
+                 reporting it.                                                                                          
+                 Rating: NVD CVSS 9.8 (v3.1) for CVE-2024-38474, CISA KEV, raised here as CRITICAL.                     
+    Fix          Apache httpd: install Ubuntu's current package first, else upgrade to 2.4.72 or later:                 
+                 https://httpd.apache.org/download.cgi                                                                  
+                 Confirm the installed version and patch level first.                                                   
+    Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros       
+                 often backport fixes without changing the version string.                                              
+
+   CRITICAL   VER-002  Samba smbd 4.3.11-Ubuntu: KEV-listed CVE and Metasploit module   1 of 4 hosts
+    127.0.0.21:445/tcp
+      Observed     Samba smbd 4.3.11-Ubuntu                                                                             
+                     CVE-2017-7494; CVSS 9.8 (v3.1); CISA KEV; EPSS 0.99; Metasploit                                    
+                   exploit/linux/samba/is_known_pipename                                                                
+                     CVE-2020-1472; CVSS 5.5 (v3.1); CISA KEV; EPSS 0.99; Metasploit                                    
+                   auxiliary/admin/dcerpc/cve_2020_1472_zerologon                                                       
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a            
+                   Metasploit module. The match is by version only and unconfirmed: confirm the version and patch       
+                   level before reporting it.                                                                           
+                   Rating: NVD CVSS 9.8 (v3.1) for CVE-2017-7494, CISA KEV, raised here as CRITICAL.                    
+      Fix          Samba smbd: install Ubuntu's current package first, else upgrade to 4.25.4 or later:                 
+                   https://www.samba.org/samba/download/                                                                
+                   Confirm the installed version and patch level first.                                                 
+      Reproduce    nmap -Pn -sV -p 445 127.0.0.21                                                                       
+      Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros     
+                   often backport fixes without changing the version string.                                            
+
+   HIGH   TLS-001  Anonymous key exchange cipher suites offered   3 of 4 hosts
+    2 hosts, same result
+      Observed     TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key          
+                   exchange, score capped at F)                                                                         
+      127.0.0.2:443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443           
+                         127.0.0.2                                                                                      
+      127.0.0.3:443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443           
+                         127.0.0.3                                                                                      
     127.0.0.4:8443/tcp
-      Observed     TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA  
+      Observed     TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA  
                    (nmap: Anonymous key exchange, score capped at F)                                                    
-      Why          Anonymous suites do not authenticate the server, so anyone on the path can intercept.                
-                   Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.                                 
-      Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the        
-                   server's TLS configuration.                                                                          
       Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4     
+    Why          Anonymous suites do not authenticate the server, so anyone on the path can intercept.                  
+                 Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.                                   
+    Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the          
+                 server's TLS configuration.                                                                            
+
+   HIGH   VER-003  OpenSSH 9.6p1: KEV-listed CVE and Metasploit module   3 of 4 hosts, same result
+    Observed     OpenSSH 9.6p1                                                                                          
+                   CVE-2026-123158; CVSS 8.1 (v3.1); CISA KEV; EPSS 0.90; Metasploit                                    
+                 exploit/linux/ssh/openssh_musl_crypt_bypass                                                            
+                   (version-based, unconfirmed, distro backports possible)                                              
+    127.0.0.2:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
+    127.0.0.3:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
+                      searchsploit --cve CVE-2026-123158                                                                
+    127.0.0.4:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
+                      searchsploit --cve CVE-2026-123158                                                                
+    Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
+                 module. The match is by version only and unconfirmed: confirm the version and patch level before       
+                 reporting it.                                                                                          
+                 Rating: NVD CVSS 8.1 (v3.1) for CVE-2026-123158, CISA KEV, raised here as HIGH.                        
+    Fix          OpenSSH: install Ubuntu's current package first, else upgrade to 10.6p2 or later:                      
+                 https://www.openssh.com/portable.html                                                                  
+                 Confirm the installed version and patch level first.                                                   
+    Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros       
+                 often backport fixes without changing the version string.                                              
+
+   HIGH   VER-004  nginx 1.24.0: KEV-listed CVE   3 of 4 hosts, same result
+    Observed     nginx 1.24.0                                                                                           
+                   CVE-2023-44487; CVSS 7.5 (v3.1); CISA KEV; EPSS 1.00                                                 
+                   (version-based, unconfirmed, distro backports possible)                                              
+    127.0.0.2:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
+    127.0.0.3:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
+                        searchsploit --cve CVE-2023-44487                                                               
+    127.0.0.4:8443/tcp  nmap -Pn -sV -p 443 127.0.0.2                                                                   
+                        searchsploit --cve CVE-2023-44487                                                               
+    Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
+                 module. The match is by version only and unconfirmed: confirm the version and patch level before       
+                 reporting it.                                                                                          
+                 Rating: NVD CVSS 7.5 (v3.1) for CVE-2023-44487, CISA KEV, raised here as HIGH.                         
+    Fix          nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later:                       
+                 https://nginx.org/en/download.html                                                                     
+                 Confirm the installed version and patch level first.                                                   
+    Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros       
+                 often backport fixes without changing the version string.                                              
+
+   HIGH   EXPOSE-001  File sharing or RPC service exposed to the internet   1 of 4 hosts
+    127.0.0.21:139/tcp
+      Observed     TCP 139 open, Samba smbd 3.X - 4.X                                                                   
+      Reproduce    nmap -Pn -sV -p 139 127.0.0.21                                                                       
+    127.0.0.21:445/tcp
+      Observed     TCP 445 open, Samba smbd 4.3.11-Ubuntu                                                               
+      Reproduce    nmap -Pn -sV -p 445 127.0.0.21                                                                       
+    Why          SMB, NetBIOS, RPC and NFS are built for trusted networks. Exposed to the internet they invite          
+                 password spraying, relay and exploitation of the next wormable bug.                                    
+    Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it     
+                 behind a VPN.                                                                                          
+
+   HIGH   MEMCACHED-001  Unauthenticated Memcached   1 of 4 hosts
+    Observed     statistics answered without a login (Memcached 1.4.25)                                                 
+    127.0.0.21:11211/tcp  nmap -Pn -sV --script memcached-info -p 11211 127.0.0.21                                      
+    127.0.0.21:11211/udp  sudo nmap -Pn -sV -sU --script memcached-info -p 11211 127.0.0.21                             
+    Why          Anyone who can reach the port can read, change and delete everything in the cache, often sessions and  
+                 personal data.                                                                                         
+    Fix          Bind Memcached to localhost or a private address (-l), turn UDP off (-U 0), and block the port at the  
+                 firewall.                                                                                              
+
+   HIGH   WEB-001  Basic authentication over plain HTTP   1 of 4 hosts
+    127.0.0.21:80/tcp
+      Observed     WWW-Authenticate: Basic (realm=Lab admin)                                                            
+      Why          Basic authentication sends the username and password, only base64 encoded, with every request. Over  
+                   plain HTTP anyone on the path can read them.                                                         
+      Fix          Serve the page over HTTPS only and redirect HTTP before asking for credentials.                      
+      Reproduce    nmap -Pn -sV --script http-auth -p 80 127.0.0.21                                                     
+                   curl -sI http://127.0.0.21:80/                                                                       
+
+   MEDIUM   EOL-004  End-of-life software: nginx 1.24 ended 2024-04-23   3 of 4 hosts, same result
+    Observed     nginx 1.24.0                                                                                           
+                   (version-based, unconfirmed, distro backports possible)                                              
+    127.0.0.2:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
+    127.0.0.3:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
+    127.0.0.4:8443/tcp  nmap -Pn -sV -p 443 127.0.0.2                                                                   
+    Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended  
+                 support. The release is worked out from the version nmap reported, so confirm it on the host.          
+    Fix          nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later:                       
+                 https://nginx.org/en/download.html                                                                     
+                 Or confirm the vendor or distro still supports this build.                                             
+    Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before      
+                 reporting it as unsupported.                                                                           
 
    MEDIUM   SSH-001  Weak SSH algorithms offered   3 of 4 hosts
     127.0.0.4:22/tcp
@@ -79,14 +238,69 @@ Findings across 4 hosts   1 critical | 1 high | 3 medium | 2 low | 1 info
       127.0.0.3:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.3                                           
       Reproduce    ssh -vv <host> -p 22  (shows offers)                                                                 
 
-   MEDIUM   EXPOSE-001  Database service exposed to the internet   1 of 4 hosts
+   MEDIUM   EXPOSE-002  Database service exposed to the internet   2 of 4 hosts
     127.0.0.4:6379/tcp
       Observed     TCP 6379 open, Redis key-value store 7.0.15                                                          
-      Why          Databases reachable from the internet are open to password guessing and to any unauthenticated       
-                   access or vulnerability in the server, and hold the data an attacker is after.                       
-      Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it   
-                   behind a VPN.                                                                                        
       Reproduce    nmap -Pn -sV -p 6379 127.0.0.4                                                                       
+    127.0.0.21:11211/tcp
+      Observed     TCP 11211 open, Memcached 1.4.25                                                                     
+      Reproduce    nmap -Pn -sV -p 11211 127.0.0.21                                                                     
+    127.0.0.21:11211/udp
+      Observed     UDP 11211 open, Memcached 1.4.25                                                                     
+      Reproduce    sudo nmap -Pn -sU -sV -p 11211 127.0.0.21                                                            
+    Why          Databases reachable from the internet are open to password guessing and to any unauthenticated access  
+                 or vulnerability in the server, and hold the data an attacker is after.                                
+    Fix          Remove the service from the internet: allow only known source addresses at the firewall, or put it     
+                 behind a VPN.                                                                                          
+
+   MEDIUM   DNS-001  Open DNS recursion   1 of 4 hosts
+    127.0.0.21:53/udp
+      Observed     answered a recursive lookup of an outside name                                                       
+      Why          The server looks up any name for anyone. Open resolvers are used to amplify denial of service        
+                   attacks and are easier to poison.                                                                    
+      Fix          Allow recursion only for the client's own networks (BIND: allow-recursion), or turn it off on an     
+                   authoritative server.                                                                                
+      Reproduce    dig @127.0.0.21 example.com A +recurse                                                               
+
+   MEDIUM   EOL-001  End-of-life software: Memcached 1.4 ended 2017-07-21   1 of 4 hosts
+    Observed     Memcached 1.4.25                                                                                       
+                   (version-based, unconfirmed, distro backports possible)                                              
+    127.0.0.21:11211/tcp  nmap -Pn -sV -p 11211 127.0.0.21                                                              
+    127.0.0.21:11211/udp  nmap -Pn -sV -p 11211 127.0.0.21                                                              
+    Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended  
+                 support. The release is worked out from the version nmap reported, so confirm it on the host.          
+    Fix          Memcached: install Ubuntu's current package first, else upgrade to 1.6.47 or later:                    
+                 https://github.com/memcached/memcached/wiki/ReleaseNotes1647                                           
+                 Or confirm the vendor or distro still supports this build.                                             
+    Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before      
+                 reporting it as unsupported.                                                                           
+
+   MEDIUM   EOL-002  End-of-life software: Redis 7.0 ended 2024-07-29   1 of 4 hosts
+    127.0.0.4:6379/tcp
+      Observed     Redis key-value store 7.0.15                                                                         
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides         
+                   extended support. The release is worked out from the version nmap reported, so confirm it on the     
+                   host.                                                                                                
+      Fix          Redis key-value store: upgrade to 8.12.2 or later: https://redis.io/downloads/                       
+                   Or confirm the vendor or distro still supports this build.                                           
+      Reproduce    nmap -Pn -sV -p 6379 127.0.0.4                                                                       
+      Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before    
+                   reporting it as unsupported.                                                                         
+
+   MEDIUM   EOL-003  End-of-life software: Samba 4.3 ended 2017-03-07   1 of 4 hosts
+    127.0.0.21:445/tcp
+      Observed     Samba smbd 4.3.11-Ubuntu                                                                             
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides         
+                   extended support. The release is worked out from the version nmap reported, so confirm it on the     
+                   host.                                                                                                
+      Fix          Samba smbd: install Ubuntu's current package first, else upgrade to 4.25.4 or later:                 
+                   https://www.samba.org/samba/download/                                                                
+                   Or confirm the vendor or distro still supports this build.                                           
+      Reproduce    nmap -Pn -sV -p 445 127.0.0.21                                                                       
+      Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before    
+                   reporting it as unsupported.                                                                         
 
    MEDIUM   FTP-001  Anonymous FTP login allowed   1 of 4 hosts
     127.0.0.4:21/tcp
@@ -97,30 +311,194 @@ Findings across 4 hosts   1 critical | 1 high | 3 medium | 2 low | 1 info
       Reproduce    nmap -Pn -sV --script ftp-anon -p 21 127.0.0.4                                                       
                    ftp 127.0.0.4 21  (user anonymous)                                                                   
 
-   LOW   TLS-002  Legacy SSL or TLS protocols offered   3 of 4 hosts, same result
-    Observed     1. LOW TLS 1.0 offered: TLSv1.0 accepted                                                               
-                 2. LOW TLS 1.1 offered: TLSv1.1 accepted                                                               
-    127.0.0.2:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.2  
-    127.0.0.3:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.3  
-    127.0.0.4:8443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443          
-                        127.0.0.4                                                                                       
-    Why          1. TLS 1.0 is deprecated (RFC 8996).                                                                   
-                 2. TLS 1.1 is deprecated (RFC 8996).                                                                   
-    Fix          Offer TLS 1.2 and 1.3 only.                                                                            
+   MEDIUM   MAIL-001  Mail login allowed without encryption   1 of 4 hosts
+    127.0.0.21:25/tcp
+      Observed     SMTP offers AUTH PLAIN, AUTH LOGIN without TLS                                                       
+      Reproduce    nmap -Pn -sV --script smtp-commands -p 25 127.0.0.21                                                 
+    127.0.0.21:143/tcp
+      Observed     IMAP offers AUTH=PLAIN, AUTH=LOGIN without TLS                                                       
+      Reproduce    nmap -Pn -sV --script imap-capabilities -p 143 127.0.0.21                                            
+    127.0.0.21:110/tcp
+      Observed     POP3 offers USER, SASL PLAIN, SASL LOGIN without TLS                                                 
+      Reproduce    nmap -Pn -sV --script pop3-capabilities -p 110 127.0.0.21                                            
+    Why          The server offers these logins before the connection is encrypted, so a mail client can send its       
+                 username and password in clear text.                                                                   
+    Fix          Offer logins only after STARTTLS (Postfix: smtpd_tls_auth_only = yes; Dovecot: disable_plaintext_auth  
+                 = yes), or only on the TLS ports 465, 993 and 995.                                                     
 
-   LOW   TLS-003  Self-signed TLS certificate   3 of 4 hosts
+   MEDIUM   SMB-001  SMB signing weaknesses   1 of 4 hosts
+    127.0.0.21:445/tcp
+      Observed     1. MEDIUM SMB signing not required: SMBv2+: Message signing enabled but not required                 
+                   2. MEDIUM SMBv1 signing disabled: SMBv1: message_signing disabled                                    
+      Why          Without required signing, NTLM authentication to this host can be relayed by an attacker on the      
+                   network.                                                                                             
+      Fix          Require SMB signing (Group Policy: Microsoft network server: Digitally sign communications           
+                   (always); Samba: server signing = mandatory).                                                        
+      Reproduce    nmap -Pn -sV --script smb2-security-mode -p 445 127.0.0.21                                           
+                   nmap -Pn -sV --script smb-security-mode -p 445 127.0.0.21                                            
+                   netexec smb 127.0.0.21  (shows signing:False)                                                        
+
+   MEDIUM   SMB-002  SMBv1 enabled   1 of 4 hosts
+    127.0.0.21:445/tcp
+      Observed     dialects NT LM 0.12 (SMBv1), 2:0:2, 2:1:0, 3:0:0, 3:0:2, 3:1:1                                       
+      Why          SMBv1 lacks the protections of later versions and was the protocol used by worms such as WannaCry.   
+      Fix          Disable SMBv1 (Windows: Set-SmbServerConfiguration -EnableSMB1Protocol $false; Samba: server min     
+                   protocol = SMB2_10).                                                                                 
+      Reproduce    nmap -Pn -sV --script smb-protocols -p 445 127.0.0.21                                                
+
+   MEDIUM   SMB-003  SMB null session share listing   1 of 4 hosts
+    127.0.0.21:445/tcp
+      Observed     public, IPC$                                                                                         
+      Why          A null session can list shares without a password, which helps an attacker map the host and find     
+                   readable data.                                                                                       
+      Fix          Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict     
+                   anonymous = 2, map to guest = never).                                                                
+      Reproduce    smbclient -N -L //127.0.0.21 -g                                                                      
+
+   MEDIUM   SMB-004  SMB guest session share listing   1 of 4 hosts
+    127.0.0.21:445/tcp
+      Observed     public, IPC$                                                                                         
+      Why          A guest session can list shares without a password, which helps an attacker map the host and find    
+                   readable data.                                                                                       
+      Fix          Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict     
+                   anonymous = 2, map to guest = never).                                                                
+      Reproduce    smbclient -L //127.0.0.21 -U guest% -g                                                               
+
+   MEDIUM   TLS-002  Weak TLS cipher suites offered   1 of 4 hosts
+    4 hosts, same result
+      Observed     1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                     
+                   TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
+                   vulnerable to SWEET32 attack)                                                                        
+                   2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5,       
+                   TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)                         
+                   3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses    
+                   MD5 for message integrity)                                                                           
+                   4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower       
+                   strength than certificate key                                                                        
+      Why          1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                        
+                   2. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).                        
+                   3. MD5 is a broken hash and should not protect message integrity.                                    
+                   4. The key exchange is weaker than the certificate key, so it sets the real strength.                
+                   Rating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.                               
+      127.0.0.21:110/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 110         
+                          127.0.0.21                                                                                    
+      127.0.0.21:143/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 143         
+                          127.0.0.21                                                                                    
+      127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 993         
+                          127.0.0.21                                                                                    
+      127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995         
+                          127.0.0.21                                                                                    
+    127.0.0.21:25/tcp  LOW
+      Observed     1. LOW 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                        
+                   TLS_DH_anon_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA,                              
+                   TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
+                   vulnerable to SWEET32 attack)                                                                        
+                   2. LOW Anonymous key exchange cipher suites offered: TLS_DH_anon_WITH_3DES_EDE_CBC_SHA,              
+                   TLS_DH_anon_WITH_AES_128_CBC_SHA, TLS_DH_anon_WITH_AES_256_CBC_SHA,                                  
+                   TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA, TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA (+10 more) (nmap:       
+                   Anonymous key exchange, score capped at F)                                                           
+                   3. LOW RC4 cipher suites offered: TLS_DH_anon_WITH_RC4_128_MD5, TLS_ECDHE_RSA_WITH_RC4_128_SHA,      
+                   TLS_ECDH_anon_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken     
+                   cipher RC4 is deprecated by RFC 7465)                                                                
+                   4. LOW Cipher suites with MD5 integrity offered: TLS_DH_anon_WITH_RC4_128_MD5,                       
+                   TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)                          
+      Why          1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                        
+                   2. Anonymous suites do not authenticate the server, so anyone on the path can intercept.             
+                   3. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).                        
+                   4. MD5 is a broken hash and should not protect message integrity.                                    
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as LOW.                                  
+                   LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak  
+                   TLS delivers the mail with no encryption at all.                                                     
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 25 127.0.0.21      
+    Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the          
+                 server's TLS configuration.                                                                            
+
+   MEDIUM   TLS-003  64-bit block cipher suites offered   1 of 4 hosts
+    127.0.0.21:443/tcp
+      Observed     TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA,                              
+                   TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)          
+      Why          64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                           
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as MEDIUM.                               
+      Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the        
+                   server's TLS configuration.                                                                          
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21     
+
+   MEDIUM   TLS-004  Weak TLS certificate key or signature   1 of 4 hosts
+    127.0.0.21:443/tcp
+      Observed     1. MEDIUM TLS certificate key under 2048 bits: RSA 1024-bit key                                      
+                   2. MEDIUM TLS certificate signed with SHA-1: signature sha1WithRSAEncryption                         
+      Why          1. Keys under 2048 bits are below current minimums and may be factorable.                            
+                   2. SHA-1 signatures can be forged with collision attacks.                                            
+      Fix          Reissue the certificate with an RSA key of 2048 bits or more (or ECDSA) and a SHA-256 signature.     
+      Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21             
+
+   MEDIUM   VER-005  ISC BIND 9.10.3-P4: Metasploit module   1 of 4 hosts
+    Observed     ISC BIND 9.10.3-P4                                                                                     
+                   CVE-2020-8617; CVSS 5.9 (v3.1); EPSS 0.93; Metasploit auxiliary/dos/dns/bind_tsig_badtime            
+                   (version-based, unconfirmed, distro backports possible)                                              
+    127.0.0.21:53/tcp  nmap -Pn -sV -p 53 127.0.0.21                                                                    
+    127.0.0.21:53/udp  nmap -Pn -sV -p 53 127.0.0.21                                                                    
+                       searchsploit --cve CVE-2020-8617                                                                 
+    Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
+                 module. The match is by version only and unconfirmed: confirm the version and patch level before       
+                 reporting it.                                                                                          
+                 Rating: NVD CVSS 5.9 (v3.1) for CVE-2020-8617, raised here as MEDIUM.                                  
+    Fix          ISC BIND: install Ubuntu's current package first, else upgrade to 9.20.32 or later:                    
+                 https://www.isc.org/download/                                                                          
+                 Confirm the installed version and patch level first.                                                   
+    Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros       
+                 often backport fixes without changing the version string.                                              
+
+   LOW   TLS-006  Self-signed TLS certificate   4 of 4 hosts
+    3 hosts, same result
+      Observed     subject and issuer commonName=mail.lab.test/organizationName=Lab Ltd                                 
+      Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which       
+                   makes interception easier. LOW because it is common on internal services.                            
+                   LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak  
+                   TLS delivers the mail with no encryption at all.                                                     
+      127.0.0.21:25/tcp   nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 25 127.0.0.21       
+      127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 993 127.0.0.21      
+      127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 995 127.0.0.21      
     2 hosts, same result
       Observed     subject and issuer commonName=web.lab/organizationName=Lab Ltd                                       
+      Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which       
+                   makes interception easier. LOW because it is common on internal services.                            
       127.0.0.2:443/tcp  nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=web.lab' -p 443 127.0.0.2         
       127.0.0.3:443/tcp  nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=web.lab' -p 443 127.0.0.3         
     127.0.0.4:8443/tcp
       Observed     subject and issuer commonName=fs01.lab                                                               
+      Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which       
+                   makes interception easier. LOW because it is common on internal services.                            
       Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4             
-    Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which makes   
-                 interception easier. LOW because it is common on internal services.                                    
+    127.0.0.21:443/tcp
+      Observed     subject and issuer commonName=old.lab.test/organizationName=Lab Ltd/countryName=GB                   
+      Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which       
+                   makes interception easier. LOW because it is common on internal services.                            
+      Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21             
     Fix          Use a certificate from a trusted (internal or public) CA.                                              
 
-   INFO   EXPOSE-002  SSH exposed to the internet   3 of 4 hosts, same result
+   LOW   TLS-005  Legacy SSL or TLS protocols offered   3 of 4 hosts, same result
+    Observed     1. LOW TLS 1.0 offered: TLSv1.0 accepted                                                               
+                 2. LOW TLS 1.1 offered: TLSv1.1 accepted                                                               
+    127.0.0.2:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.2  
+    127.0.0.3:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.3  
+    127.0.0.21:25/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 25            
+                        127.0.0.21                                                                                      
+    127.0.0.21:110/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 110           
+                        127.0.0.21                                                                                      
+    127.0.0.21:143/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 143           
+                        127.0.0.21                                                                                      
+    127.0.0.21:443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443           
+                        127.0.0.21                                                                                      
+    127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 993           
+                        127.0.0.21                                                                                      
+    127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995           
+                        127.0.0.21                                                                                      
+    Why          1. TLS 1.0 is deprecated (RFC 8996).                                                                   
+                 2. TLS 1.1 is deprecated (RFC 8996).                                                                   
+    Fix          Offer TLS 1.2 and 1.3 only.                                                                            
+
+   INFO   EXPOSE-003  SSH exposed to the internet   3 of 4 hosts, same result
     Observed     TCP 22 open, OpenSSH 9.6p1 Ubuntu 3ubuntu13.20                                                         
     127.0.0.2:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
     127.0.0.3:22/tcp  nmap -Pn -sV -p 22 127.0.0.3                                                                      
@@ -129,6 +507,141 @@ Findings across 4 hosts   1 critical | 1 high | 3 medium | 2 low | 1 info
                  and uses keys rather than passwords.                                                                   
     Fix          Confirm the exposure is intended. Allow only key authentication, or restrict source addresses.         
 
+   INFO   MAIL-002  SMTP VRFY or EXPN offered   1 of 4 hosts
+    127.0.0.21:25/tcp
+      Observed     VRFY                                                                                                 
+      Why          VRFY and EXPN can tell anyone which mailboxes and lists exist. Many servers list VRFY but give the   
+                   same answer for every name, so confirm it by hand.                                                   
+      Fix          Turn the commands off (Postfix: disable_vrfy_command = yes).                                         
+      Reproduce    nmap -Pn -sV --script smtp-commands -p 25 127.0.0.21                                                 
+
+   INFO   NTP-001  NTP discloses version and host details   1 of 4 hosts
+    127.0.0.21:123/udp
+      Observed     version=ntpd 4.2.8p4@1.3265-o Fri Apr  8 20:58:07 UTC 2016 (1), processor=x86_64,                    
+                   system=Linux/6.18.44-fc-v4990, refid=INIT                                                            
+      Why          The server answers NTP control queries, which give its version, operating system and time source to  
+                   anyone.                                                                                              
+      Fix          Refuse control queries (ntp.conf: restrict default noquery).                                         
+      Reproduce    sudo nmap -Pn -sV -sU --script ntp-info -p 123 127.0.0.21                                            
+
+   MANUAL CHECK   DNS-002  DNS zone transfer not tested   1 of 4 hosts
+    127.0.0.21:53/tcp
+      Observed     DNS open, zone transfer not tested                                                                   
+      Why          A zone transfer lists every name in the zone, including internal ones. PortGoblin does not try it:   
+                   it needs the client's domain names.                                                                  
+      Reproduce    dig axfr @127.0.0.21 <domain>                                                                        
+      Manual       Run it for each of the client's domains this server answers for.                                     
+
+   MANUAL CHECK   MAIL-003  SMTP open relay not tested   1 of 4 hosts
+    127.0.0.21:25/tcp
+      Observed     SMTP open, relaying not tested                                                                       
+      Why          An open relay lets anyone send mail through the server. PortGoblin does not test this: the test      
+                   tries to pass mail to outside addresses.                                                             
+      Reproduce    nmap -Pn -sV --script smtp-open-relay -p 25 127.0.0.21                                               
+      Manual       Run smtp-open-relay only when the rules of engagement allow it: nmap lists it as intrusive.          
+
+   MANUAL CHECK   NTP-002  NTP monlist not tested   1 of 4 hosts
+    127.0.0.21:123/udp
+      Observed     NTP open, monlist not tested                                                                         
+      Why          Old ntpd versions answer monlist with up to 600 addresses, which is used to amplify denial of        
+                   service attacks. PortGoblin does not send it: nmap lists ntp-monlist as intrusive.                   
+      Reproduce    sudo nmap -Pn -sU --script ntp-monlist -p 123 127.0.0.21                                             
+      Manual       Run it only when the rules of engagement allow intrusive scripts.                                    
+
+   OBSERVATION   SCOPE-001  Certificate names not in the scope   3 of 4 hosts
+    3 hosts, same result
+      Observed     mail.lab.test                                                                                        
+      127.0.0.21:25/tcp   nmap -Pn -sV --script ssl-cert -p 25 127.0.0.21                                               
+      127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-cert -p 993 127.0.0.21                                              
+      127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-cert -p 995 127.0.0.21                                              
+    2 hosts, same result
+      Observed     www.web.lab                                                                                          
+      127.0.0.2:443/tcp  nmap -Pn -sV --script ssl-cert -p 443 127.0.0.2                                                
+      127.0.0.3:443/tcp  nmap -Pn -sV --script ssl-cert -p 443 127.0.0.3                                                
+    127.0.0.21:443/tcp
+      Observed     old.lab.test                                                                                         
+      Reproduce    nmap -Pn -sV --script ssl-cert -p 443 127.0.0.21                                                     
+    Why          The certificate names hosts that are not in the scope. They were not scanned, and need the client's    
+                 approval before they are.                                                                              
+    Manual       Ask the client whether these names should be added to the scope.                                       
+
+Vulnerable versions   14 services
+  Every row is version-based, unconfirmed, distro backports possible.
+  EDB = Exploit-DB, MSF = Metasploit, EOL = end of life.
+                                                                                                                        
+  Host:Port              Service            Level        CVEs   KEV   EPSS   EDB   MSF   EOL          Latest            
+ ────────────────────────────────────────────────────────────────────────────────────────────────────────────────────── 
+  127.0.0.2:22           OpenSSH 9.6p1       CRITICAL      31     1   1.00     0     1   -            10.6p2 (GitHub    
+                                                                                                      openssh/openssh-  
+                                                                                                      portable)         
+  127.0.0.2:443          nginx 1.24.0        HIGH           2     1   1.00     0     -   2024-04-23   1.31.11 (GitHub   
+                                                                                                      nginx/nginx)      
+  127.0.0.3:22           OpenSSH 9.6p1       CRITICAL      31     1   1.00     0     1   -            10.6p2 (GitHub    
+                                                                                                      openssh/openssh-  
+                                                                                                      portable)         
+  127.0.0.3:443          nginx 1.24.0        HIGH           2     1   1.00     0     -   2024-04-23   1.31.11 (GitHub   
+                                                                                                      nginx/nginx)      
+  127.0.0.4:22           OpenSSH 9.6p1       CRITICAL      31     1   1.00     0     1   -            10.6p2 (GitHub    
+                                                                                                      openssh/openssh-  
+                                                                                                      portable)         
+  127.0.0.4:6379         Redis key-value     CRITICAL      10     -   0.81     0     -   2024-07-29   8.12.2            
+                         store 7.0.15                                                                 (2026-12-08,      
+                                                                                                      endoflife.date)   
+  127.0.0.4:8443         nginx 1.24.0        HIGH           2     1   1.00     0     -   2024-04-23   1.31.11 (GitHub   
+                                                                                                      nginx/nginx)      
+  127.0.0.21:53          ISC BIND            CRITICAL      27     -   1.00     0     1   -            9.20.32 (GitHub   
+                         9.10.3-P4                                                                    isc-projects/bin  
+                                                                                                      d9)               
+  127.0.0.21:80          Apache httpd        CRITICAL     121     4   1.00     0     1   -            2.4.72 (GitHub    
+                         2.4.18                                                                       apache/httpd)     
+  127.0.0.21:443         Apache httpd        CRITICAL     121     4   1.00     0     1   -            2.4.72 (GitHub    
+                         2.4.18                                                                       apache/httpd)     
+  127.0.0.21:445         Samba smbd          CRITICAL      76     2   0.99     0     2   2017-03-07   4.25.4            
+                         4.3.11-Ubuntu                                                                (2026-12-16,      
+                                                                                                      endoflife.date)   
+  127.0.0.21:11211       Memcached 1.4.25    CRITICAL      10     -   0.46     0     -   2017-07-21   1.6.47            
+                                                                                                      (2026-12-12,      
+                                                                                                      endoflife.date)   
+  127.0.0.21:53/udp      ISC BIND            CRITICAL      27     -   1.00     0     1   -            9.20.32 (GitHub   
+                         9.10.3-P4                                                                    isc-projects/bin  
+                                                                                                      d9)               
+  127.0.0.21:11211/udp   Memcached 1.4.25    CRITICAL      10     -   0.46     0     -   2017-07-21   1.6.47            
+                                                                                                      (2026-12-12,      
+                                                                                                      endoflife.date)   
+                                                                                                                        
+  127.0.0.2:22 OpenSSH 9.6p1
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.2:443 nginx 1.24.0
+    Note: NVD also lists this product under vendor f5
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.3:22 OpenSSH 9.6p1
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.3:443 nginx 1.24.0
+    Note: NVD also lists this product under vendor f5
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.4:22 OpenSSH 9.6p1
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.4:6379 Redis key-value store 7.0.15
+    Note: NVD also lists this product under vendor redis
+  127.0.0.4:8443 nginx 1.24.0
+    Note: NVD also lists this product under vendor f5
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:53 ISC BIND 9.10.3-P4
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:80 Apache httpd 2.4.18
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:443 Apache httpd 2.4.18
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:445 Samba smbd 4.3.11-Ubuntu
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:11211 Memcached 1.4.25
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:53/udp ISC BIND 9.10.3-P4
+    Note: distro build (Ubuntu): fixes are often backported
+  127.0.0.21:11211/udp Memcached 1.4.25
+    Note: distro build (Ubuntu): fixes are often backported
+  --verbose lists every CVE, Exploit-DB entry and Metasploit module.
+
 Shared infrastructure   1 group
 
 ╭─ Group 1: 127.0.0.2, 127.0.0.3 (web.lab) ────────────────────────────────────────────────────────────────────────────╮
@@ -136,77 +649,146 @@ Shared infrastructure   1 group
 │ Same SSH host key     22/tcp, ED25519 SHA256:r3f/XJEe8fX2z6Vaz8d/baxImZfQk7PEHloLzMAIyPI                             │
 │ Same hostname         web.lab resolves to them                                                                       │
 │ Likely                one server, or a cluster behind several addresses                                              │
-│ Findings              SSH-001 LOW (all, same result)                                                                 │
-│                       TLS-002 LOW (all, same result)                                                                 │
-│                       TLS-003 LOW (all, same result)                                                                 │
-│                       EXPOSE-002 INFO (all, same result)                                                             │
+│ Findings              TLS-001 HIGH (all, same result)                                                                │
+│                       VER-003 HIGH (all, same result)                                                                │
+│                       VER-004 HIGH (all, same result)                                                                │
+│                       EOL-004 MED (all, same result)                                                                 │
+│                       SSH-001 LOW (all, same result)                                                                 │
+│                       TLS-006 LOW (all, same result)                                                                 │
+│                       TLS-005 LOW (all, same result)                                                                 │
+│                       EXPOSE-003 INFO (all, same result)                                                             │
+│                       SCOPE-001 OBS (all, same result)                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
   Certificate on 443/tcp  CN web.lab, O Lab Ltd | SAN web.lab, www.web.lab | self-signed | valid to 2027-12-09  
 
 Hosts   4 with open ports
 
 127.0.0.2  web.lab   Group 1
-  Open          TCP 22, 443, 2024                                       
-  Findings      SSH-001 LOW, TLS-002 LOW, TLS-003 LOW, EXPOSE-002 INFO  
-  Not assessed  nothing                                                 
+  Open          TCP 22, 443, 2024 | 1 UDP open|filtered                                                                 
+  Findings      TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-004 MED, SSH-001 LOW, TLS-006 LOW, TLS-005 LOW,           
+                EXPOSE-003 INFO, SCOPE-001 OBS                                                                          
+  Not assessed  VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
     Port       Service      Version                                                                                     
     ──────────────────────────────────────────────────────────────────────────────────────                              
     22/tcp     ssh          OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                                
-    443/tcp    ssl/https    nginx/1.24.0                                                                                
+    443/tcp    ssl/http     nginx 1.24.0 Ubuntu                                                                         
     2024/tcp   tcpwrapped   -                                                                                           
 
 127.0.0.3  web.lab   Group 1
-  Open          TCP 22, 443, 2024                                       
-  Findings      SSH-001 LOW, TLS-002 LOW, TLS-003 LOW, EXPOSE-002 INFO  
-  Not assessed  nothing                                                 
+  Open          TCP 22, 443, 2024 | 1 UDP open|filtered                                                                 
+  Findings      TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-004 MED, SSH-001 LOW, TLS-006 LOW, TLS-005 LOW,           
+                EXPOSE-003 INFO, SCOPE-001 OBS                                                                          
+  Not assessed  VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
     Port       Service      Version                                                                                     
     ──────────────────────────────────────────────────────────────────────────────────────                              
     22/tcp     ssh          OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                                
-    443/tcp    ssl/https    nginx/1.24.0                                                                                
+    443/tcp    ssl/http     nginx 1.24.0 Ubuntu                                                                         
     2024/tcp   tcpwrapped   -                                                                                           
 
 127.0.0.4  fs01.lab
-  Open          TCP 21, 22, 2024, 6379, 8443                                                                            
-  Findings      REDIS-001 CRIT, TLS-001 HIGH, SSH-001 MED, EXPOSE-001 MED, FTP-001 MED, TLS-002 LOW, TLS-003 LOW,       
-                EXPOSE-002 INFO                                                                                         
-  Not assessed  nothing                                                                                                 
-    Port       Service         Version                                                                                  
-    ─────────────────────────────────────────────────────────────────────────────────────────                           
-    21/tcp     ftp             vsftpd 3.0.5                                                                             
-    22/tcp     ssh             OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                             
-    2024/tcp   tcpwrapped      -                                                                                        
-    6379/tcp   redis           Redis key-value store 7.0.15                                                             
-    8443/tcp   ssl/https-alt   nginx/1.24.0                                                                             
+  Open          TCP 21, 22, 2024, 6379, 8443 | 1 UDP open|filtered                                                      
+  Findings      REDIS-001 CRIT, TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-004 MED, SSH-001 MED, EXPOSE-002 MED,     
+                EOL-002 MED, FTP-001 MED, TLS-006 LOW, EXPOSE-003 INFO                                                  
+  Not assessed  VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
+    Port       Service      Version                                                                                     
+    ──────────────────────────────────────────────────────────────────────────────────────                              
+    21/tcp     ftp          vsftpd 3.0.5                                                                                
+    22/tcp     ssh          OpenSSH 9.6p1 Ubuntu 3ubuntu13.20 Ubuntu Linux; protocol 2.0                                
+    2024/tcp   tcpwrapped   -                                                                                           
+    6379/tcp   redis        Redis key-value store 7.0.15                                                                
+    8443/tcp   ssl/http     nginx 1.24.0 Ubuntu                                                                         
     Certificate on 8443/tcp  CN fs01.lab | self-signed | valid to 2027-12-09  
 
-127.0.0.5
-  Open          TCP 2024  
-  Findings      none      
-  Not assessed  nothing   
-    Port       Service      Version                                                                                     
-    ─────────────────────────────────                                                                                   
-    2024/tcp   tcpwrapped   -                                                                                           
+127.0.0.21  mail.lab
+  Open          TCP 25, 53, 80, 110, 139, 143, 443, 445, 993, 995, 2024, 11211 | UDP 53, 123, 11211                     
+  Findings      VER-001 CRIT, VER-002 CRIT, EXPOSE-001 HIGH, MEMCACHED-001 HIGH, WEB-001 HIGH, EXPOSE-002 MED, DNS-001  
+                MED, EOL-001 MED, EOL-003 MED, MAIL-001 MED, SMB-001 MED, SMB-002 MED, SMB-003 MED, SMB-004 MED,        
+                TLS-002 MED, TLS-003 MED, TLS-004 MED, VER-005 MED, TLS-006 LOW, TLS-005 LOW, MAIL-002 INFO, NTP-001    
+                INFO, DNS-002 MAN, MAIL-003 MAN, NTP-002 MAN, SCOPE-001 OBS                                             
+  Not assessed  TLS-007 TLS on 110/tcp: nmap could not read the certificate                                             
+                TLS-007 TLS on 143/tcp: nmap could not read the certificate                                             
+                VER-006 CVE check on 25/tcp: CVE check not possible: no version detected                                
+                VER-006 CVE check on 110/tcp: CVE check not possible: no version detected                               
+                VER-006 CVE check on 139/tcp: CVE check not possible: no version detected                               
+                VER-006 CVE check on 143/tcp: CVE check not possible: no version detected                               
+                VER-006 CVE check on 993/tcp: CVE check not possible: no version detected                               
+                VER-006 CVE check on 995/tcp: CVE check not possible: no version detected                               
+                VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
+                VER-006 CVE check on 123/udp: CVE check not possible: no version detected                               
+    Port        Service       Version                                                                                   
+    ────────────────────────────────────────────────────────────────────────                                            
+    25/tcp      smtp          Postfix smtpd                                                                             
+    53/tcp      domain        ISC BIND 9.10.3-P4 Ubuntu Linux                                                           
+    80/tcp      http          Apache httpd 2.4.18                                                                       
+    110/tcp     pop3          Dovecot pop3d                                                                             
+    139/tcp     netbios-ssn   Samba smbd 3.X - 4.X workgroup: LAB                                                       
+    143/tcp     imap          Dovecot imapd                                                                             
+    443/tcp     ssl/https     Apache/2.4.18 (Ubuntu)                                                                    
+    445/tcp     netbios-ssn   Samba smbd 4.3.11-Ubuntu workgroup: LAB                                                   
+    993/tcp     ssl/imaps     -                                                                                         
+    995/tcp     ssl/pop3s     -                                                                                         
+    2024/tcp    tcpwrapped    -                                                                                         
+    11211/tcp   memcached     Memcached 1.4.25 uptime 2354 seconds; Ubuntu                                              
+    53/udp      domain        ISC BIND 9.10.3-P4 Ubuntu Linux                                                           
+    123/udp     ntp           NTP v4 unsynchronized                                                                     
+    11211/udp   memcached     Memcached 1.4.25 Ubuntu                                                                   
+    Certificate on 25/tcp   CN mail.lab.test, O Lab Ltd | self-signed | valid to 2027-12-22       
+    Certificate on 443/tcp  CN old.lab.test, O Lab Ltd, C GB | self-signed | valid to 2027-12-22  
+    Certificate on 993/tcp  CN mail.lab.test, O Lab Ltd | self-signed | valid to 2027-12-22       
+    Certificate on 995/tcp  CN mail.lab.test, O Lab Ltd | self-signed | valid to 2027-12-22       
 
 Services
+
+SMB (2)
+127.0.0.21:139
+127.0.0.21:445
 
 SSH (3)
 127.0.0.2:22
 127.0.0.3:22
 127.0.0.4:22
 
-Web (2)
-https://web.lab  (127.0.0.2, 127.0.0.3)
-https://fs01.lab:8443
+Web (4)
+https://web.lab  (127.0.0.2, 127.0.0.3)  Lab Ltd | nginx/1.24.0 (Ubuntu)
+https://fs01.lab:8443  File transfer | nginx/1.24.0 (Ubuntu)
+http://mail.lab  401 Unauthorized | Apache/2.4.18 (Ubuntu)
+https://mail.lab  400 Bad Request | Apache/2.4.18 (Ubuntu)
 
-Databases (1)
+Databases (3)
 127.0.0.4:6379
+127.0.0.21:11211
+127.0.0.21:11211/udp
+
+Mail (5)
+127.0.0.21:25
+127.0.0.21:110
+127.0.0.21:143
+127.0.0.21:993
+127.0.0.21:995
+
+DNS (2)
+127.0.0.21:53
+127.0.0.21:53/udp
 
 File sharing (1)
 127.0.0.4:21
+
+Other (ntp) (1)
+127.0.0.21:123/udp
 
 Other (tcpwrapped) (4)
 127.0.0.2:2024
 127.0.0.3:2024
 127.0.0.4:2024
-127.0.0.5:2024
+127.0.0.21:2024
+
+UDP open|filtered (3, not confirmed, not in the lists above)
+127.0.0.2:123/udp, 127.0.0.3:123/udp, 127.0.0.4:123/udp
+
+Not assessed
+TLS-007 TLS         Not assessed: nmap could not read the certificate (127.0.0.21:110/tcp, 127.0.0.21:143/tcp)          
+VER-006 CVE check   Not assessed: CVE check not possible: no version detected (127.0.0.2:2024/tcp, 127.0.0.3:2024/tcp,  
+                    127.0.0.4:2024/tcp, 127.0.0.21:25/tcp, 127.0.0.21:110/tcp, 127.0.0.21:139/tcp, 127.0.0.21:143/tcp,  
+                    127.0.0.21:993/tcp, 127.0.0.21:995/tcp, 127.0.0.21:2024/tcp, 127.0.0.21:123/udp)                    
+VER-007 Exploit-DB  Not assessed: searchsploit not found (sudo apt install exploitdb)                                   
 

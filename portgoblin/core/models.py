@@ -125,6 +125,10 @@ class Script(BaseModel):
     # Certificate and host key fingerprints read from nmap's XML (ssl-cert, ssh-hostkey),
     # for example "SHA256:3D:C2:..." or "ED25519 SHA256:abc...". Used to spot shared boxes.
     fingerprints: list[str] = Field(default_factory=list)
+    # ssl-cert only: the certificate read from nmap's XML, under the names its text output
+    # uses ("Issuer", "Public Key bits"). The text leaves the issuer, key and signature out
+    # unless ssl-cert was named on the command line; the XML always has them.
+    fields: dict[str, str] = Field(default_factory=dict)
 
 
 class Service(BaseModel):
@@ -164,6 +168,9 @@ class Port(BaseModel):
     def key(self) -> tuple[str, int]:
         return (self.protocol, self.portid)
 
+    def label_on(self, host: Host) -> str:
+        return f"{host.address}:{self.portid}" + ("/udp" if self.protocol == "udp" else "")
+
     def detail_score(self) -> int:
         """How much detail this record carries, used when merging scans."""
         score = 0
@@ -180,6 +187,21 @@ class Port(BaseModel):
         return score
 
 
+class PortStates(BaseModel):
+    """Ports nmap counts together and does not list, for example "closed" for 1-21,23-1000."""
+
+    protocol: str
+    state: str
+    ports: str  # as nmap writes them: "1-21,23-1000"
+
+    def covers(self, portid: int) -> bool:
+        for part in self.ports.split(","):
+            start, _, end = part.partition("-")
+            if start.isdigit() and int(start) <= portid <= int(end or start):
+                return True
+        return False
+
+
 class Host(BaseModel):
     address: str
     status: str = "unknown"
@@ -189,9 +211,19 @@ class Host(BaseModel):
     user_hostnames: list[str] = Field(default_factory=list)
     ports: list[Port] = Field(default_factory=list)
     scripts: list[Script] = Field(default_factory=list)
+    unlisted: list[PortStates] = Field(default_factory=list)
 
     def script(self, script_id: str) -> Script | None:
         return next((s for s in self.scripts if s.script_id == script_id), None)
+
+    def state_of(self, protocol: str, portid: int) -> str | None:
+        """A port's state, listed or not. None when it was not scanned."""
+        port = self.port(protocol, portid)
+        if port:
+            return port.state
+        return next(
+            (u.state for u in self.unlisted if u.protocol == protocol and u.covers(portid)), None
+        )
 
     def port(self, protocol: str, portid: int) -> Port | None:
         return next((p for p in self.ports if p.key == (protocol, portid)), None)
@@ -239,6 +271,7 @@ class Host(BaseModel):
         for script in other.scripts:
             if script.script_id not in known:
                 self.scripts.append(script)
+        self.unlisted += [u for u in other.unlisted if u not in self.unlisted]
 
 
 def _status_rank(host: Host) -> int:
@@ -336,6 +369,11 @@ class VersionRow(BaseModel):
     eol_software: str | None = None
     eol_version: str | None = None
     eol_latest: str | None = None
+    # Fix lines per CPE, "Apache httpd: upgrade to 2.4.72 or later: https://...", the CPE each
+    # CVE matched, and the end-of-life component's CPE. Used to build the findings.
+    fixes: dict[str, str] = Field(default_factory=dict)
+    cve_cpes: dict[str, str] = Field(default_factory=dict)
+    eol_cpe: str | None = None
 
     @property
     def cves_checked(self) -> bool:
@@ -372,6 +410,53 @@ class VersionRow(BaseModel):
         return None
 
 
+class PortChange(BaseModel):
+    """One port in --compare."""
+
+    change: str  # new, closed, changed or not checked
+    host: str
+    port: int
+    protocol: str
+    before: str | None = None  # the service in the earlier scan
+    after: str | None = None
+    note: str | None = None
+
+    @property
+    def target(self) -> str:
+        return f"{self.host}:{self.port}" + ("/udp" if self.protocol == "udp" else "")
+
+
+class FindingChange(BaseModel):
+    """One finding on one host and port in --compare."""
+
+    change: str  # new, fixed, still present or not checked
+    title: str
+    status: Status
+    check: str
+    host: str
+    port: int | None = None
+    protocol: str | None = None
+    finding_id: str | None = None  # in this run
+    note: str | None = None
+
+    @property
+    def target(self) -> str:
+        if self.port is None:
+            return self.host
+        return f"{self.host}:{self.port}" + ("/udp" if self.protocol == "udp" else "")
+
+
+class Comparison(BaseModel):
+    """What changed since an earlier scan (--compare)."""
+
+    file: str
+    version: str | None = None  # the PortGoblin that wrote it
+    generated: str | None = None
+    warnings: list[str] = Field(default_factory=list)
+    ports: list[PortChange] = Field(default_factory=list)
+    findings: list[FindingChange] = Field(default_factory=list)
+
+
 class Report(BaseModel):
     source: str  # "scan" or "import"
     mode: str | None = None
@@ -391,9 +476,15 @@ class Report(BaseModel):
     run_id: str | None = None
     tcp_scanned: bool = True
     udp_scanned: bool = True
+    top_udp: int | None = None  # scan mode
+    ipv6: dict[str, list[str]] = Field(default_factory=dict)  # scope hostname -> not scanned
     checks_run: bool = False
+    # "SSH 10.0.0.5:22" for every port a follow-up check looked at, so --compare can tell a
+    # fixed finding from one that was not checked.
+    checked: set[str] = Field(default_factory=set)
     check_log: list[CheckRecord] = Field(default_factory=list)
     intel_run: bool = False
     version_rows: list[VersionRow] = Field(default_factory=list)
     intel_missing: list[str] = Field(default_factory=list)  # sources that did not answer
     intel_notes: list[str] = Field(default_factory=list)  # for example cached copies used
+    comparison: Comparison | None = None

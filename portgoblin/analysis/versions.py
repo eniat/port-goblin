@@ -4,12 +4,19 @@ Metasploit and endoflife.date. Every result is version-based and unconfirmed."""
 from __future__ import annotations
 
 import asyncio
-import re
 import shlex
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 
+from portgoblin.analysis.edge import edge_devices
+from portgoblin.analysis.software import (
+    Software,
+    component_name,
+    distro_hint,
+    distro_name,
+    identify,
+)
 from portgoblin.core.models import (
     Finding,
     Port,
@@ -21,51 +28,17 @@ from portgoblin.core.models import (
 )
 from portgoblin.intelligence import exploitdb, metasploit
 from portgoblin.intelligence.cache import FetchError
-from portgoblin.intelligence.eol import EolIndex
+from portgoblin.intelligence.eol import EolIndex, is_prerelease
 from portgoblin.intelligence.exploitdb import ExploitDb, SearchsploitError
 from portgoblin.intelligence.kev import KevCatalogue
-from portgoblin.intelligence.latest import Latest, LatestLookup, outdated
+from portgoblin.intelligence.latest import Latest, LatestLookup, outdated, version_key
 from portgoblin.intelligence.metasploit import MetasploitIndex
-from portgoblin.intelligence.nvd import CpeResult, NvdClient, cpe22_to_23, cpe_version
+from portgoblin.intelligence.nvd import CpeResult, NvdClient, cpe_version
 from portgoblin.output import markdown
 
 LABEL = "version-based, unconfirmed, distro backports possible"
 OFFLINE = "searchsploit (offline)"
 KEV, EPSS, EDB, MSF, EOL = "CISA KEV", "FIRST EPSS", "Exploit-DB", "Metasploit", "endoflife.date"
-DISTRO_RE = re.compile(
-    r"\b(Ubuntu|Debian|Red Hat|RHEL|CentOS|Rocky|AlmaLinux|SUSE|Fedora)\b|"
-    r"\b(deb\d+u\d+|\d+ubuntu\d|el\d+)\b",
-    re.IGNORECASE,
-)
-
-
-def versioned_cpes(port: Port) -> list[str]:
-    out = []
-    for cpe in port.service.cpes if port.service else []:
-        cpe23 = cpe22_to_23(cpe)
-        if cpe23 and cpe_version(cpe23) and cpe23 not in out:
-            out.append(cpe23)
-    return out
-
-
-def short_label(port: Port) -> str:
-    """Product and the first version token: 'OpenSSH 8.9p1' from 'OpenSSH 8.9p1 Ubuntu ...'.
-    The distro part is kept as a note on the row."""
-    service = port.service
-    if not service:
-        return "unknown"
-    version = (service.version or "").split()
-    return " ".join(x for x in (service.product, version[0] if version else "") if x) or (
-        service.name or "unknown"
-    )
-
-
-def distro_hint(port: Port) -> str | None:
-    if not port.service:
-        return None
-    text = " ".join(x for x in (port.service.version, port.service.extrainfo) if x)
-    match = DISTRO_RE.search(text)
-    return match.group(0) if match else None
 
 
 @dataclass
@@ -90,6 +63,7 @@ class IntelResult:
     findings: list[Finding] = field(default_factory=list)  # KEV, Metasploit, EOL, Not assessed
     missing: list[str] = field(default_factory=list)  # sources that did not answer at all
     notes: list[str] = field(default_factory=list)  # for example cached copies used
+    kev: KevCatalogue | None = None
 
 
 @dataclass
@@ -160,17 +134,65 @@ def version_level(cves: list[VersionCve]) -> tuple[Status, str]:
     """Level from the worst CVSS score among these CVEs, and the Rating line saying so.
 
     MANUAL CHECK when none has a score: the match is version-based, so nothing is confirmed."""
-    scored = [c for c in cves if c.cvss is not None]
+    scored = [(c.cvss, c) for c in cves if c.cvss is not None]
     if not scored:
         return Status.MANUAL_CHECK, (
             "Rating: NVD has no CVSS score for these CVEs, raised here as MANUAL CHECK."
         )
-    top = max(scored, key=lambda c: c.cvss)
-    level = cvss_level(top.cvss)
+    score, top = max(scored, key=lambda s: s[0])
+    level = cvss_level(score)
     kev = ", CISA KEV" if top.kev else ""
     return level, (
         f"Rating: NVD CVSS {top.cvss_label} for {top.cve_id}{kev}, raised here as {level.name}."
     )
+
+
+def fix_line(
+    name: str,
+    installed: str | None,
+    latest: Latest,
+    line: tuple[str, str] | None = None,
+    distro: str | None = None,
+) -> str:
+    """One product's line in Fix: what to move to and, last, where to get it. line is the
+    installed release line and its latest release, while that line is still supported."""
+    newest = latest.version
+    if latest.successor:
+        text = f"move to {latest.successor}"
+    elif not newest:
+        text = "upgrade to the latest release"
+    elif outdated(installed, latest) is False:
+        text = f"{newest} is already the newest release, so ask the vendor for a fix"
+    elif (
+        line
+        # endoflife.date can be a release behind: the newest is then the line's own latest.
+        and not newest.startswith(f"{line[0]}.")
+        and version_key(line[1]) != version_key(newest)
+        and version_key(installed or "") < version_key(line[1])
+    ):
+        text = f"upgrade to {line[1]} (latest of the {line[0]} line) or {newest} (newest)"
+    else:
+        text = f"upgrade to {newest} or later"
+    if distro and outdated(installed, latest) is not False:
+        # The distro's own package can carry the fixes under the old version.
+        text = f"install {distro_name(distro)} current package first, else {text}"
+    return f"{name}: {text}" + (f": {latest.page}" if latest.page else "")
+
+
+def fix_lines(rows: list[VersionRow], cpes: Callable[[VersionRow], list[str | None]]) -> str:
+    """The Fix lines of these rows for the CPEs named, each once."""
+    lines = [row.fixes[cpe] for row in rows for cpe in cpes(row) if cpe and cpe in row.fixes]
+    return "\n".join(dict.fromkeys(lines))
+
+
+def reproduce_versions(targets: list[str]) -> list[str]:
+    """One nmap version scan per host and protocol, for "ip:port" and "ip:port/udp"."""
+    ports: dict[tuple[str, str], list[str]] = {}
+    for target in targets:
+        host, _, port = target.partition(":")
+        number, _, protocol = port.partition("/")
+        ports.setdefault((host, "-sU " if protocol == "udp" else ""), []).append(number)
+    return [f"nmap -Pn -sV {udp}-p {','.join(n)} {host}" for (host, udp), n in ports.items()]
 
 
 def _na(title: str, reason: str, hosts: list[str] | None = None) -> Finding:
@@ -183,6 +205,12 @@ def _na(title: str, reason: str, hosts: list[str] | None = None) -> Finding:
         observed=f"Not assessed: {reason}",
         why_it_matters="Version intelligence from this source is missing from the results.",
     )
+
+
+def _aliases(cpe: str, lookups: dict[str, CpeResult]) -> list[str]:
+    """A CPE and the vendor NVD lists the same product under."""
+    mapped = lookups.get(cpe)
+    return list(dict.fromkeys([cpe, mapped.queried if mapped else cpe]))
 
 
 class VersionIntel:
@@ -198,33 +226,35 @@ class VersionIntel:
 
     async def run(self, result: ScanResult) -> IntelResult:
         out = IntelResult()
-        targets: list[tuple[str, Port, list[str]]] = []
+        targets: list[tuple[str, Port, Software]] = []
         no_version: list[str] = []
         for host in result.live_hosts():
             for port in sorted(host.ports, key=lambda p: (p.protocol, p.portid)):
                 if port.state != "open":
                     continue
-                cpes = versioned_cpes(port)
+                software = identify(port)
                 target = f"{host.address}:{port.portid}" + (
                     "/udp" if port.protocol == "udp" else ""
                 )
-                if cpes:
-                    targets.append((target, port, cpes))
+                if software.cpes:
+                    targets.append((target, port, software))
                 else:
                     no_version.append(target)
         if no_version:
             out.findings.append(
                 _na("CVE check", "CVE check not possible: no version detected", no_version)
             )
+        if targets or edge_devices(result):
+            out.kev = self._load(out, "CISA KEV", KEV, self.sources.kev)
+            if out.kev and out.kev.stale:
+                out.notes.append("CISA KEV feed did not answer: a cached copy was used.")
         if not targets:
             return out
 
-        nvd = await self._nvd([c for _, _, cpes in targets for c in cpes])
+        kev = out.kev
+        nvd = await self._nvd([c for _, _, found in targets for c in found.cpes])
         lookups = nvd.results
         all_cves = sorted({c.cve_id for r in lookups.values() for c in r.cves})
-        kev = self._load(out, "CISA KEV", KEV, self.sources.kev)
-        if kev and kev.stale:
-            out.notes.append("CISA KEV feed did not answer: a cached copy was used.")
         epss: dict[str, float] = {}
         if all_cves:
             try:
@@ -246,13 +276,15 @@ class VersionIntel:
             out.notes.append("endoflife.date did not answer: a cached copy of its list was used.")
 
         latest_failed: list[tuple[VersionRow, Latest]] = []
-        for target, port, cpes in targets:
+        rows: list[VersionRow] = []
+        for target, port, software in targets:
+            cpes = software.cpes
             row = VersionRow(
                 target=target,
-                service=short_label(port),
+                service=software.label or (port.service.name if port.service else "") or "unknown",
                 cpes=cpes,
-                product=port.service.product if port.service else None,
-                version=port.service.version if port.service else None,
+                product=software.product,
+                version=software.version,
             )
             row.unchecked = list(out.missing)
             failed = [c for c in cpes if c in nvd.failed]
@@ -279,6 +311,7 @@ class VersionIntel:
                     if cve.cve_id in seen:
                         continue
                     seen.add(cve.cve_id)
+                    row.cve_cpes[cve.cve_id] = cpe
                     row.cves.append(
                         VersionCve(
                             cve_id=cve.cve_id,
@@ -294,14 +327,15 @@ class VersionIntel:
                     )
             if eol:
                 self._end_of_life(row, cpes, lookups, eol)
+            hint = distro_hint(port)
             self._latest(row, cpes, lookups, eol, latest_failed)
+            self._fixes(row, lookups, eol, hint)
             confirmed = {e.split(" ", 1)[0] for c in row.cves for e in c.exploits}
             row.possible_exploits = [
                 f"{e.edb_id} {e.title}"
                 for e in exploits[1].get(target, [])
                 if e.edb_id not in confirmed
             ]
-            hint = distro_hint(port)
             if hint:
                 row.notes.append(f"distro build ({hint}): fixes are often backported")
             if row.cve_lookup == "failed" and row.possible_exploits:
@@ -312,6 +346,7 @@ class VersionIntel:
             row.cves.sort(
                 key=lambda c: (not c.kev, not c.metasploit, -(c.epss or 0), -(c.cvss or 0))
             )
+            rows.append(row)
             if row.cves or row.eol or row.possible_exploits or not row.cves_checked:
                 out.rows.append(row)
         nvd_na = self._nvd_not_assessed(out.rows, len(targets))
@@ -321,11 +356,17 @@ class VersionIntel:
             out.findings.append(self._latest_not_assessed(latest_failed))
         out.findings += self._findings(out.rows)
         terms = {
-            target: exploitdb.search_terms(port.service.product, port.service.version)
-            for target, port, _cpes in targets
-            if port.service and port.service.product and port.service.version
+            target: exploitdb.search_terms(software.product, software.version)
+            for target, _port, software in targets
+            if software.product and software.version
         }
         out.findings += self._offline_findings(out.rows, exploits[1], terms)
+        reported = {
+            host for f in out.findings if f.status is not Status.NOT_ASSESSED for host in f.hosts
+        }
+        behind = [r for r in rows if r.outdated and r.target not in reported]
+        if behind:
+            out.findings.append(self._outdated_services(behind))
         return out
 
     def _end_of_life(
@@ -339,8 +380,7 @@ class VersionIntel:
             if row.eol is not None:
                 return
             version = cpe_version(cpe) or ""
-            mapped = lookups.get(cpe)
-            for candidate in dict.fromkeys([cpe, mapped.queried if mapped else cpe]):
+            for candidate in _aliases(cpe, lookups):
                 status = eol.check(candidate, version, self.sources.today)
                 if not status:
                     continue
@@ -350,6 +390,7 @@ class VersionIntel:
                     row.eol_software = status.label if index else (row.product or status.label)
                     row.eol_version = version
                     row.eol_latest = status.product_latest
+                    row.eol_cpe = cpe
                     if index == 0:
                         row.unsupported = True
                 break
@@ -364,15 +405,7 @@ class VersionIntel:
     ) -> None:
         """The port's own product's latest release, from the source that publishes it."""
         primary = cpes[0]
-        mapped = lookups.get(primary)
-        candidates = list(dict.fromkeys([primary, *([mapped.queried] if mapped else [])]))
-        if self.sources.latest is not None:
-            found = self.sources.latest.lookup(candidates, eol)
-        elif eol is not None:
-            hit = next((h for h in (eol.latest_for(c) for c in candidates) if h), None)
-            found = Latest(hit[1], hit[2], "endoflife.date", default=True) if hit else Latest(None)
-        else:
-            found = Latest(None, source="endoflife.date", default=True, error="did not answer")
+        found = self._latest_of(primary, lookups, eol)
         row.latest = found.version
         row.latest_at_least = found.at_least
         row.successor = found.successor
@@ -380,6 +413,70 @@ class VersionIntel:
         row.outdated = outdated(row.version or cpe_version(primary), found)
         if found.error:
             failed.append((row, found))
+
+    def _latest_of(self, cpe: str, lookups: dict[str, CpeResult], eol: EolIndex | None) -> Latest:
+        candidates = _aliases(cpe, lookups)
+        if self.sources.latest is not None:
+            return self.sources.latest.lookup(candidates, eol)
+        if eol is None:
+            return Latest(None, source="endoflife.date", default=True, error="did not answer")
+        hit = next((h for h in (eol.latest_for(c) for c in candidates) if h), None)
+        if not hit:
+            return Latest(None)
+        page = eol.link_of(hit[0])
+        return Latest(hit[1], hit[2], "endoflife.date", default=True, page=page)
+
+    def _fixes(
+        self,
+        row: VersionRow,
+        lookups: dict[str, CpeResult],
+        eol: EolIndex | None,
+        distro: str | None,
+    ) -> None:
+        """The Fix line of each product a finding on this row can name: the port's own, any
+        with a KEV-listed or Metasploit CVE, and an end-of-life component."""
+        named = [row.cve_cpes[c.cve_id] for c in row.cves if c.kev or c.metasploit]
+        for cpe in dict.fromkeys([row.cpes[0], *named, row.eol_cpe]):
+            if cpe is None:
+                continue
+            own = cpe == row.cpes[0]
+            name = (row.product if own else None) or component_name(cpe)
+            if not cpe.startswith("cpe:2.3:a:"):  # Windows and firmware: no release to fetch
+                row.fixes[cpe] = f"{name}: install the vendor's current updates"
+                continue
+            installed = (row.version if own else None) or cpe_version(cpe)
+            line = None
+            for candidate in _aliases(cpe, lookups):
+                status = eol and eol.check(candidate, cpe_version(cpe) or "", self.sources.today)
+                if status:
+                    if not status.is_eol and status.latest and not is_prerelease(status.latest):
+                        line = (status.cycle, status.latest)
+                    break
+            latest = self._latest_of(cpe, lookups, eol)
+            row.fixes[cpe] = fix_line(name, installed, latest, line, distro)
+
+    def _outdated_services(self, rows: list[VersionRow]) -> Finding:
+        """One MANUAL CHECK for every service with a newer release and nothing else to say."""
+        lines = [f"{r.target}: {r.service} (latest {latest_label(r)})" for r in rows]
+        return Finding(
+            prefix="VER",
+            check="version-intelligence",
+            title="Outdated services",
+            status=Status.MANUAL_CHECK,
+            hosts=[r.target for r in rows],
+            observed="\n".join(lines) + f"\n  ({LABEL})",
+            markdown=markdown_table(rows),
+            why_it_matters="A newer release exists for these services. No known exploited or "
+            "Metasploit CVE matched and no release is end of life, so this is about patching "
+            "in general. Distros backport fixes without changing the version, so an old "
+            "version number alone does not prove a missing fix.",
+            remediation=fix_lines(rows, lambda row: [row.cpes[0]]),
+            reproduce=reproduce_versions([r.target for r in rows]),
+            manual_steps=[
+                "Confirm the installed package and patch level on each host (package manager or "
+                "vendor build) before reporting it as outdated."
+            ],
+        )
 
     def _latest_not_assessed(self, failed: list[tuple[VersionRow, Latest]]) -> Finding:
         """One NOT ASSESSED finding for every service whose latest-release source did not
@@ -482,10 +579,9 @@ class VersionIntel:
                 found = await edb.by_cve(cve)
                 if found:
                     by_cve[cve] = found
-            for target, port, _cpes in targets:
-                service = port.service
-                if service and service.product and service.version:
-                    by_target[target] = await edb.by_product(service.product, service.version)
+            for target, _port, found in targets:
+                if found.product and found.version:
+                    by_target[target] = await edb.by_product(found.product, found.version)
         except SearchsploitError as exc:
             out.missing.append(EDB)
             out.findings.append(_na("Exploit-DB", str(exc)))
@@ -595,8 +691,13 @@ class VersionIntel:
                     "exploited in the wild or that has a Metasploit module. The match is by "
                     "version only and unconfirmed: confirm the version and patch level before "
                     f"reporting it.\n{rating}",
-                    remediation="Upgrade to a fixed version, after confirming the installed "
-                    "version and patch level.",
+                    remediation=fix_lines(
+                        group,
+                        lambda row: [
+                            row.cve_cpes[c.cve_id] for c in row.cves if c.kev or c.metasploit
+                        ],
+                    )
+                    + "\nConfirm the installed version and patch level first.",
                     reproduce=[
                         f"nmap -Pn -sV {udp}-p {port_number} {host}",
                         f"searchsploit --cve {key_cves[0].cve_id}",
@@ -630,8 +731,8 @@ class VersionIntel:
                     why_it_matters="Upstream no longer ships security fixes for this release, "
                     "unless a vendor or distro provides extended support. The release is "
                     "worked out from the version nmap reported, so confirm it on the host.",
-                    remediation="Upgrade to a supported release, or confirm the vendor or distro "
-                    "still supports this build.",
+                    remediation=fix_lines(group, lambda row: [row.eol_cpe])
+                    + "\nOr confirm the vendor or distro still supports this build.",
                     reproduce=[f"nmap -Pn -sV -p {port.split('/')[0]} {host}"],
                     manual_steps=[
                         "Check whether the OS vendor supports this package version (for example "

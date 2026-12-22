@@ -21,6 +21,7 @@ from portgoblin.core.nmap_parser import is_complete, parse_file, parse_many
 from portgoblin.core.targets import TargetSet, chunk_ips
 
 STATE_FILE = "state.json"
+EARLIER_FILE = "earlier.json"  # the --compare file
 STATE_VERSION = 1
 PHASES = ("discovery", "tcp_all", "tcp_svc", "udp")
 PHASE_LABELS = {
@@ -99,6 +100,9 @@ class RunState(BaseModel):
     save_path: str | None = None
     json_path: str | None = None
     html_path: str | None = None
+    web_targets_path: str | None = None
+    compare_path: str | None = None  # the name to show; the copy is EARLIER_FILE
+    ipv6: dict[str, list[str]] = Field(default_factory=dict)
     keep_raw: str | None = None
 
 
@@ -160,7 +164,7 @@ def load_state(workdir: Path) -> RunState:
 def list_runs(base: Path) -> list[tuple[Path, RunState | None]]:
     if not base.is_dir():
         return []
-    runs = []
+    runs: list[tuple[Path, RunState | None]] = []
     for workdir in sorted(base.iterdir()):
         if workdir.is_dir():
             try:
@@ -198,6 +202,8 @@ class Engine:
         keep_raw: str | None = None,
         json_path: str | None = None,
         html_path: str | None = None,
+        web_targets_path: str | None = None,
+        compare: Path | None = None,
     ) -> Engine:
         run_id = new_run_id()
         workdir = base / run_id
@@ -224,6 +230,9 @@ class Engine:
         )
         if excluded_ips:
             (workdir / "exclude.txt").write_text("\n".join(excluded_ips) + "\n", encoding="utf-8")
+        if compare:
+            # Copied, so a resumed run still has it if the original was overwritten.
+            shutil.copyfile(compare, workdir / EARLIER_FILE)
         state = RunState(
             run_id=run_id,
             created=datetime.now(UTC).isoformat(timespec="seconds"),
@@ -239,6 +248,9 @@ class Engine:
             save_path=save_path,
             json_path=json_path,
             html_path=html_path,
+            web_targets_path=web_targets_path,
+            compare_path=str(compare) if compare else None,
+            ipv6=target_set.ipv6,
             keep_raw=keep_raw,
         )
         engine = cls(workdir, state, config, runner, reporter)
@@ -270,6 +282,11 @@ class Engine:
     @property
     def exclude_file(self) -> Path | None:
         path = self.workdir / "exclude.txt"
+        return path if path.is_file() else None
+
+    @property
+    def earlier_file(self) -> Path | None:
+        path = self.workdir / EARLIER_FILE
         return path if path.is_file() else None
 
     def chunk_dir(self, chunk: ChunkState) -> Path:
@@ -365,6 +382,7 @@ class Engine:
                         self.exclude_file,
                         self.state.options.stats_every,
                         self.state.options.max_rate,
+                        await asyncio.to_thread(nr.udp_ports, self.state.options.top_udp),
                     ),
                 )
 

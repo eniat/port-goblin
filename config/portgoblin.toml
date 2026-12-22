@@ -9,7 +9,7 @@ external = 100
 [scan]
 # Targets are split into chunks of this prefix length (24 means one /24 per chunk).
 chunk_prefix = 24
-# Number of top UDP ports (--top-udp overrides).
+# Number of top UDP ports (--top-udp overrides). 1194, 3702 and 11211 are always added.
 top_udp = 200
 # Run the UDP scan alongside the TCP phases (true) or after them (false).
 udp_parallel = true
@@ -45,6 +45,13 @@ allowlist = [
     "ipmi-cipher-zero",
     "ssl-cert",
     "ssl-enum-ciphers",
+    "smtp-commands",
+    "imap-capabilities",
+    "pop3-capabilities",
+    "dns-recursion",
+    "ntp-info",
+    "ike-version",
+    "memcached-info",
 ]
 # Allowlisted scripts outside the safe category, confirmed by the tester.
 confirmed_non_safe = ["ssl-enum-ciphers"]

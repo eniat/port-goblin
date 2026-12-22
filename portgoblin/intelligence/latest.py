@@ -36,6 +36,7 @@ class Latest:
     successor: str | None = None  # the product that replaced this one
     note: str = ""
     error: str | None = None  # the source did not answer
+    page: str | None = None  # where to get it: an official page, never a guessed one
 
     @property
     def value(self) -> str:
@@ -113,6 +114,24 @@ class LatestLookup:
         entry = self.entry(primary)
         if entry is None:
             entry = next((self.entry(c) for c in cpes[1:] if self.entry(c)), None)
+        found = self._lookup(cpes, entry, eol)
+        found.page = self.page(entry, found)
+        return found
+
+    @staticmethod
+    def page(entry: dict | None, found: Latest) -> str | None:
+        """Where to get the latest release: the entry's download page, else the project's
+        GitHub releases, else the page endoflife.date gives for the release. None without
+        one of these: a link is never guessed."""
+        if entry and entry.get("download"):
+            return str(entry["download"])
+        if entry and entry.get("github"):
+            # Only a release has a date. A project that only tags has an empty releases page.
+            listing = "releases" if found.date or found.error else "tags"
+            return f"https://github.com/{entry['github']}/{listing}"
+        return found.page
+
+    def _lookup(self, cpes: list[str], entry: dict | None, eol: EolIndex | None) -> Latest:
         note = (entry or {}).get("note", "")
         if entry and entry.get("none"):
             return Latest(None, source="none", note=note)
@@ -136,8 +155,8 @@ class LatestLookup:
             found = next((f for f in (eol.latest_for(c) for c in cpes) if f), None)
         if not found:
             return Latest(None)
-        _name, version, date = found
-        return Latest(version, date, ENDOFLIFE, default=True, note=note)
+        name, version, date = found
+        return Latest(version, date, ENDOFLIFE, default=True, note=note, page=eol.link_of(name))
 
     def github(self, entry: dict, note: str = "") -> Latest:
         repo = str(entry["github"])

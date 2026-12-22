@@ -19,13 +19,27 @@ from rich.terminal_theme import TerminalTheme
 
 from portgoblin import __version__
 from portgoblin.analysis import estate as est
+from portgoblin.analysis.compare import FINDING_CHANGES, PORT_CHANGES
 from portgoblin.analysis.quick_wins import sections
+from portgoblin.analysis.services import page_title, server_header, web_label
 from portgoblin.core.models import ORDER, Host, Report, Status, VersionRow, ip_sort_key
 from portgoblin.output import markdown
 from portgoblin.output.estate import cert_summary
-from portgoblin.output.terminal import STATUS_STYLE, _intel_cells, latest_cell, mask_secrets
+from portgoblin.output.terminal import (
+    FINDING_CHANGE_COLUMNS,
+    PORT_CHANGE_COLUMNS,
+    STATUS_STYLE,
+    _intel_cells,
+    change_counts,
+    compared_with,
+    finding_change_rows,
+    latest_cell,
+    mask_secrets,
+    port_change_rows,
+)
 
 SCHEMA = 1
+URL = re.compile(r"https?://\S+")
 LABEL_RE = re.compile(r"^(?P<host>[^:]+)(?::(?P<port>\d+))?(?:/(?P<proto>tcp|udp))?$")
 OFFLINE_CVE_RE = re.compile(r"EDB (\d+) .*?(?:\((CVE-[^)]*)\))?$")
 
@@ -55,6 +69,8 @@ def stable_key(prefix: str, check: str, title: str, status: Status) -> str:
     if prefix == "VER" and status is not Status.NOT_ASSESSED:
         if title.endswith(": Exploit-DB title matches, CVEs not checked"):
             return "version-intelligence/exploit-db-title-matches"
+        if title == "Outdated services":
+            return "version-intelligence/outdated-services"
         return "version-intelligence/kev-or-metasploit"
     slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
     return f"{check.replace(' ', '-')}/{slug}"
@@ -347,12 +363,25 @@ def _ports(host: Host | None) -> list[dict]:
                 "version": p.service.version if p.service else None,
                 "cpes": list(p.service.cpes) if p.service else [],
             },
+            "title": page_title(p),
+            "server": server_header(p),
         }
         for p in sorted(host.ports, key=lambda p: (p.protocol, p.portid))
     ]
 
 
-def to_json(report: Report) -> str:
+def _options(report: Report) -> dict:
+    """What the run covered, so --compare can say when two runs differ."""
+    return {
+        "tcp": report.tcp_scanned,
+        "udp": report.udp_scanned,
+        "top_udp": report.top_udp,
+        "checks": report.checks_run,
+        "intel": report.intel_run,
+    }
+
+
+def document(report: Report) -> dict:
     results = collect(report)
     targets = []
     for info in hosts(report):
@@ -370,7 +399,7 @@ def to_json(report: Report) -> str:
             }
         )
     run_wide = results.run_wide
-    document = {
+    return {
         "tool": "PortGoblin",
         "version": __version__,
         "schema": SCHEMA,
@@ -384,8 +413,15 @@ def to_json(report: Report) -> str:
         "targets": targets,
         # Results about the run itself (a source that did not answer), with no host.
         "findings": [finding_json(report, i) for i in _sort(run_wide)],
+        "options": _options(report),
+        "ipv6_not_scanned": report.ipv6,
+        # --compare, or null.
+        "comparison": report.comparison.model_dump(mode="json") if report.comparison else None,
     }
-    return json.dumps(_masked(document), indent=2, ensure_ascii=False) + "\n"
+
+
+def to_json(report: Report) -> str:
+    return json.dumps(_masked(document(report)), indent=2, ensure_ascii=False) + "\n"
 
 
 # HTML
@@ -470,6 +506,11 @@ def _e(value: str | None) -> str:
     return html.escape(mask_secrets(value or ""))
 
 
+def _linked(escaped: str) -> str:
+    """Escaped text with its web addresses made clickable."""
+    return URL.sub(lambda m: f'<a href="{m[0]}" rel="noreferrer">{m[0]}</a>', escaped)
+
+
 def _md_copy(columns: list[str], rows: list[list[str]], grouped: bool = False) -> str:
     """The table as Markdown in a hidden <pre>, and the button that copies it."""
     as_markdown = markdown.table(columns, rows, grouped=grouped)
@@ -510,7 +551,7 @@ def _rows(entry: est.Entry, fields: tuple[str, ...]) -> list[tuple[str, str]]:
     if "why" in fields and entry.why:
         rows.append(("Why", f'<div class="why">{_e(entry.why)}</div>'))
     if "fix" in fields and entry.fix:
-        rows.append(("Fix", f'<div class="why">{_e(entry.fix)}</div>'))
+        rows.append(("Fix", f'<div class="why">{_linked(_e(entry.fix))}</div>'))
     if "reproduce" in fields and entry.reproduce:
         commands = "".join(
             f'<div class="cmd"><pre>{_e(cmd)}</pre>'
@@ -591,8 +632,10 @@ def _port_rows(host: Host) -> Table:
         if service and service.tunnel == "ssl":
             name = f"ssl/{name}"
         version = " ".join(x for x in (service.product, service.version) if x) if service else ""
-        rows.append([f"{port.portid}/{port.protocol}", name, version or "-"])
-    return Table("Open ports", ["Port", "Service", "Version"], rows)
+        rows.append(
+            [f"{port.portid}/{port.protocol}", name, version or "-", web_label(port) or "-"]
+        )
+    return Table("Open ports", ["Port", "Service", "Version", "Page title and server"], rows)
 
 
 def _target(results: Results, info: HostInfo, index: int, group: est.Shared | None) -> str:
@@ -632,7 +675,7 @@ def _target(results: Results, info: HostInfo, index: int, group: est.Shared | No
         if cert:
             ports += (
                 f'<p class="caption">Certificate on {port.portid}/{port.protocol}: '
-                f"{_e(cert_summary(cert.output))}</p>"
+                f"{_e(cert_summary(cert))}</p>"
             )
     by_prefix: dict[str, list[Instance]] = {}
     for instance in mine:
@@ -777,8 +820,8 @@ def _shared(report: Report, estate: est.Estate) -> str:
         facts.append(("Likely", "one server, or a cluster behind several addresses"))
         grid = "".join(f"<dt>{k}</dt><dd>{_e(v)}</dd>" for k, v in facts)
         certs = "".join(
-            f'<p class="caption">Certificate on {_e(label)}: {_e(cert_summary(output))}</p>'
-            for label, output in group.certificates
+            f'<p class="caption">Certificate on {_e(label)}: {_e(cert_summary(script))}</p>'
+            for label, script in group.certificates
         )
         names = sorted({n for a in group.addresses for n in report.hostnames.get(a, [])})
         title = f"Group {group.number}: {', '.join(group.addresses)}"
@@ -799,6 +842,33 @@ def _by_finding(results: Results, estate: est.Estate, index_of: dict[str, int]) 
         f"{_matrix(results, estate, index_of)}"
         f"<h2>Findings across {total} hosts</h2>{findings}"
         f"{_shared(results.report, estate)}"
+    )
+
+
+def _comparison(report: Report) -> str:
+    comparison = report.comparison
+    if comparison is None:
+        return ""
+    warnings = "".join(f"<li>{_e(w)}</li>" for w in comparison.warnings)
+    ports = Table(
+        "Ports",
+        PORT_CHANGE_COLUMNS,
+        port_change_rows(comparison),
+        change_counts(comparison.ports, PORT_CHANGES),
+    )
+    findings = Table(
+        "Findings",
+        FINDING_CHANGE_COLUMNS,
+        finding_change_rows(comparison),
+        change_counts(comparison.findings, FINDING_CHANGES),
+    )
+    return (
+        '<section class="shared"><h3>Compared with an earlier scan</h3>'
+        f'<p class="meta">{_e(compared_with(comparison))}</p>'
+        + (f"<h4>Warnings</h4><ul>{warnings}</ul>" if warnings else "")
+        + _table(ports)
+        + _table(findings)
+        + "</section>"
     )
 
 
@@ -846,6 +916,7 @@ def to_html(report: Report) -> str:
             f'<div id="view-finding">{_by_finding(results, estate, index_of)}</div>'
             f'<div id="view-target" class="hidden">{body}</div>'
         )
+    body = _comparison(report) + body
     scanned = len(est.hosts_with_ports(report))
     return TEMPLATE.format(
         version=html.escape(__version__),
@@ -920,7 +991,8 @@ details.finding dt {{ color: #8a958c; }}
 details.finding dd {{ margin: 0; min-width: 0; }}
 pre {{ margin: 0; white-space: pre-wrap; word-break: break-word;
   font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; }}
-.why {{ white-space: pre-wrap; }}
+.why {{ white-space: pre-wrap; overflow-x: auto; }}
+.why a {{ white-space: nowrap; }}
 .url {{ word-break: break-all; }}
 .cmd {{ display: flex; gap: 8px; align-items: flex-start; background: #0c100d;
   border: 1px solid #222b24; border-radius: 6px; padding: 6px 8px; margin-bottom: 4px; }}

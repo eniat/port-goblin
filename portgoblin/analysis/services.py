@@ -124,10 +124,70 @@ def web_url(host_label: str, port: Port) -> str:
     return f"{scheme}://{host_label}:{port.portid}"
 
 
+NO_TITLE = ("Site doesn't have a title", "Did not follow redirect", "Requested resource was")
+
+
+def page_title(port: Port) -> str | None:
+    """The page's own title from http-title, without what nmap adds."""
+    script = port.script("http-title")
+    lines = [line.strip() for line in script.output.splitlines()] if script else []
+    first = next((line for line in lines if line), "")
+    return first if first and not first.startswith(NO_TITLE) else None
+
+
+def server_header(port: Port) -> str | None:
+    script = port.script("http-server-header")
+    lines = [line.strip() for line in script.output.splitlines()] if script else []
+    return ", ".join(dict.fromkeys(line for line in lines if line and line != "<empty>")) or None
+
+
+def web_label(port: Port) -> str:
+    """What the page calls itself, for example "Login | nginx/1.24.0". Empty when unknown."""
+    return " | ".join(x for x in (page_title(port), server_header(port)) if x)
+
+
+def web_targets(
+    result: ScanResult, hostnames: dict[str, list[str]] | None = None
+) -> tuple[list[tuple[str, str]], list[str]]:
+    """(URL and label for --web-targets, addresses left out).
+
+    Every scope hostname gets its own URL, as each can be a different site. An address that
+    looks like a CDN is left out unless the tester gave a hostname for it: by IP the CDN
+    answers for itself, not for the client's site."""
+    from portgoblin.analysis.external import is_cdn
+
+    hostnames = hostnames or {}
+    urls: dict[str, str] = {}
+    left_out: list[str] = []
+    for host in sorted(result.hosts.values(), key=lambda h: ip_sort_key(h.address)):
+        names = hostnames.get(host.address) or host.user_hostnames
+        for port in sorted(host.ports, key=lambda p: p.portid):
+            if port.state != "open" or not is_web(port):
+                continue
+            if not names and is_cdn(host):
+                if host.address not in left_out:
+                    left_out.append(host.address)
+                continue
+            for label in names or [host.address]:
+                urls.setdefault(web_url(label, port), web_label(port))
+    return list(urls.items()), left_out
+
+
+def web_targets_text(urls: list[tuple[str, str]]) -> str:
+    """One URL per line, each under a comment line with its title and Server header."""
+    lines = []
+    for url, label in urls:
+        if label:
+            lines.append(f"# {' '.join(label.split())}")
+        lines.append(url)
+    return "\n".join(lines) + "\n" if lines else ""
+
+
 @dataclass
 class ServiceGroup:
     name: str
     entries: list[str] = field(default_factory=list)
+    labels: dict[str, str] = field(default_factory=dict)  # entry -> page title and Server header
 
 
 def _group_order(name: str) -> tuple[int, str]:
@@ -148,6 +208,7 @@ def group_services(
     hostnames = hostnames or {}
     groups: dict[str, list[tuple[tuple, str]]] = {}
     urls: dict[str, list[str]] = {}  # a hostname URL served from several addresses
+    labels: dict[str, str] = {}
     for host in sorted(result.hosts.values(), key=lambda h: ip_sort_key(h.address)):
         label = display_host(host, hostnames)
         for port in sorted(host.ports, key=lambda p: (p.protocol, p.portid)):
@@ -157,6 +218,7 @@ def group_services(
             if group == "Web":
                 entry = web_url(label, port)
                 urls.setdefault(entry, []).append(host.address)
+                labels[entry] = labels.get(entry) or web_label(port)
                 if len(urls[entry]) > 1:
                     continue
             else:
@@ -164,13 +226,18 @@ def group_services(
                 entry = f"{host.address}:{port.portid}{suffix}"
             sort_key = (ip_sort_key(host.address), port.protocol, port.portid)
             groups.setdefault(group, []).append((sort_key, entry))
-    for name, entries in groups.items():
-        groups[name] = [
-            (key, f"{entry}  ({', '.join(urls[entry])})" if len(urls.get(entry, [])) > 1 else entry)
-            for key, entry in entries
-        ]
-    ordered = sorted(groups, key=_group_order)
-    return [ServiceGroup(name, [entry for _, entry in sorted(groups[name])]) for name in ordered]
+    out = []
+    for name in sorted(groups, key=_group_order):
+        shown_group = ServiceGroup(name)
+        for _, entry in sorted(groups[name]):
+            shown = entry
+            if len(urls.get(entry, [])) > 1:
+                shown += f"  ({', '.join(urls[entry])})"
+            shown_group.entries.append(shown)
+            if labels.get(entry):
+                shown_group.labels[shown] = labels[entry]
+        out.append(shown_group)
+    return out
 
 
 def open_filtered_udp(result: ScanResult) -> list[str]:

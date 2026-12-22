@@ -4,6 +4,36 @@ All notable changes to PortGoblin are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-22
+
+### Added
+
+- **Fix links:** VER and EOL findings name the product, the version to move to and where to get it, for example `Apache httpd: upgrade to 2.4.72 or later: https://httpd.apache.org/download.cgi`. The link is the new `download` key in `latest_sources.toml`, else the project's GitHub releases, else the page endoflife.date gives, else none. A distro build says to install the distro's current package first, and a release line that is still supported gives its own latest release too. Links are only in Fix, and are never split across lines.
+- **Outdated services**, one MANUAL CHECK finding for services with a newer release and no VER or EOL finding.
+- **Edge devices** (`EDGE`): FortiGate, NetScaler, Ivanti Connect Secure, GlobalProtect, Cisco ASA and AnyConnect, SonicWall, BIG-IP, Sophos, WatchGuard, Check Point, Zyxel, MikroTik, Exchange and Outlook on the web, ESXi and vCenter, identified from what the scan already collected. Exposed management logins are MEDIUM. The known exploited CVEs CISA KEV lists for the product are a manual check that says the version is not known.
+- **Mail** (`MAIL`): the TLS check runs on SMTP, IMAP, POP3 and FTP that offer STARTTLS (LOW at most on port 25, with the reason), logins offered without encryption are MEDIUM, VRFY and EXPN are INFO, and the open relay test is given as a command.
+- **More external checks:** open DNS recursion (`DNS`), NTP details (`NTP`), IKE VPN gateways (`IKE`), Memcached without a login over TCP and UDP (`MEMCACHED`), and anonymous access to the Kubernetes API, kubelet and etcd (`K8S`). Zone transfers, NTP monlist and IKE aggressive mode are given as commands to run by hand.
+- **Read from service detection, with no extra traffic:** NTLM host and domain names (`NTLM`), Basic authentication over plain HTTP (`WEB`), Java debug, RMI and AJP ports (`JAVA`), MySQL, SQL Server and Memcached versions, page titles and Server headers beside each URL, and hostnames in certificates that are not in the scope (`SCOPE`).
+- EXPOSE findings for message queues and cluster services, Java RMI and AJP, iSCSI, printers and Memcached over UDP.
+- UDP 1194, 3702 and 11211 are always scanned, as nmap's top 200 leaves them out.
+- `--web-targets FILE` writes the web services as URLs for `probegoblin scan -f`.
+- `--compare FILE` compares with an earlier `--json` file: new, closed and changed ports, and new, fixed and still present findings, in every output. Anything that was not scanned or did not answer is `not checked`, never `fixed`.
+- A scope hostname that also has an IPv6 address is named at pre-flight and in the report. IPv6 addresses are not scanned.
+- `--json` has `options`, `ipv6_not_scanned` and `comparison` at the top level, and `title` and `server` on each port.
+- mypy runs in CI and before a release.
+
+### Changed
+
+- Seven NSE scripts are on `nse.allowlist`, all in nmap's safe category: `smtp-commands`, `imap-capabilities`, `pop3-capabilities`, `dns-recursion`, `ntp-info`, `ike-version` and `memcached-info`. Add them to your own config file if it sets `allowlist`.
+
+### Fixed
+
+- A self-signed, 1024-bit or SHA-1 certificate raised nothing when the target was given by IP. The certificate is now read from nmap's XML, which has the issuer, key and signature that the text leaves out. If any of them cannot be read the result is NOT ASSESSED.
+- Samba (`4.3.11-Ubuntu` with a CPE that has no version) and Apache on 443 (`Apache/2.4.18 (Ubuntu)` with no CPE) were reported as having no version. A version range such as `3.X - 4.X` is never used as one.
+- NVD lookups returned CVEs that do not affect the installed version and missed some that do. For Apache httpd 2.4.18, 130 of 164 did not apply. NVD is now asked for the exact version. nginx, MySQL and Redis are looked up under both vendors NVD uses.
+- An exposed UDP port was named without `/udp`, so the same port open over TCP hid it.
+
+
 ## [0.1.3] - 2026-12-21
 
 ### Added
@@ -80,7 +110,8 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.4...HEAD
+[0.1.4]: https://github.com/eniat/port-goblin/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/eniat/port-goblin/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eniat/port-goblin/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/eniat/port-goblin/compare/v0.1.0...v0.1.1

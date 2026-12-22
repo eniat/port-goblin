@@ -14,8 +14,11 @@
 #   successor  the product that replaced this one; the product counts as outdated
 #   none       no public release list: latest stays Unknown
 #   note       one line on why, shown with the latest version
+#   download   the official page to get the latest release from, shown in Fix. It can stand
+#              alone, and then latest still comes from endoflife.date. Without it Fix links
+#              the project's GitHub releases, or the page endoflife.date gives, or nothing.
 #
-# Checked against the real tags on 2026-12-21.
+# Checked against the real tags on 2026-12-21. Each download page was opened on 2026-12-22.
 
 # Not on endoflife.date: the project's own release tags on GitHub
 
@@ -23,24 +26,28 @@
 github = "openssh/openssh-portable"
 tag = '^V_(\d+)_(\d+)_P(\d+)$'
 version = "{1}.{2}p{3}"
+download = "https://www.openssh.com/portable.html"
 note = "OpenSSH is not on endoflife.date; portable releases are tagged V_10_6_P2"
 
 ["isc:bind"]
 github = "isc-projects/bind9"
 tag = '^v(9\.\d*[02468]\.\d+)$'
 version = "{1}"
+download = "https://www.isc.org/download/"
 note = "ISC's GitHub mirror of BIND 9; odd minor versions (9.21) are development releases"
 
 ["lighttpd:lighttpd"]
 github = "lighttpd/lighttpd1.4"
 tag = '^lighttpd-(1\.4\.\d+)$'
 version = "{1}"
+download = "https://www.lighttpd.net/"
 note = "lighttpd is not on endoflife.date"
 
 ["pureftpd:pure-ftpd"]
 github = "jedisct1/pure-ftpd"
 tag = '^(\d+\.\d+\.\d+)$'
 version = "{1}"
+download = "https://www.pureftpd.org/project/pure-ftpd/download/"
 note = "Pure-FTPd is not on endoflife.date"
 
 # On endoflife.date, but read from GitHub: the project's own latest release, at each scan
@@ -49,33 +56,73 @@ note = "Pure-FTPd is not on endoflife.date"
 github = "nginx/nginx"
 tag = '^release-(\d+\.\d+\.\d+)$'
 version = "{1}"
+download = "https://nginx.org/en/download.html"
 note = "the newest nginx release, mainline included"
 
 ["apache:http_server"]
 github = "apache/httpd"
 tag = '^(2\.\d+\.\d+)$'
 version = "{1}"
+download = "https://httpd.apache.org/download.cgi"
 note = "Apache httpd tags its releases as 2.4.72"
 
 ["php:php"]
 github = "php/php-src"
 tag = '^php-(\d+\.\d+\.\d+)$'
 version = "{1}"
+download = "https://www.php.net/downloads"
 note = "PHP tags its releases as php-8.6.1"
 
 # nmap names the CPE differently from endoflife.date
 
 ["mysql:mysql"]
 endoflife = "mysql"
+download = "https://dev.mysql.com/downloads/mysql/"
 note = "endoflife.date lists MySQL as oracle:mysql"
 
 ["redislabs:redis"]
 endoflife = "redis"
+download = "https://redis.io/downloads/"
 note = "nmap reports Redis as redislabs:redis; endoflife.date lists redis:redis"
 
 ["varnish-cache:varnish"]
 endoflife = "varnish"
 note = "endoflife.date lists Varnish as varnish_cache_project:varnish_cache"
+
+# On endoflife.date, which gives the latest release: only the download page is added
+
+["apache:tomcat"]
+download = "https://tomcat.apache.org/"
+
+["openssl:openssl"]
+download = "https://openssl-library.org/source/"
+
+["samba:samba"]
+download = "https://www.samba.org/samba/download/"
+
+["mariadb:mariadb"]
+download = "https://mariadb.org/download/"
+
+["postgresql:postgresql"]
+download = "https://www.postgresql.org/download/"
+
+["mongodb:mongodb"]
+download = "https://www.mongodb.com/try/download/community"
+
+["elasticsearch:elasticsearch"]
+download = "https://www.elastic.co/downloads/elasticsearch"
+
+["exim:exim"]
+download = "https://www.exim.org/download.html"
+
+["postfix:postfix"]
+download = "https://www.postfix.org/download.html"
+
+["dovecot:dovecot"]
+download = "https://www.dovecot.org/download/"
+
+["jenkins:jenkins"]
+download = "https://www.jenkins.io/download/"
 
 # Published nowhere machine-readable: a release known to exist
 
@@ -83,18 +130,21 @@ note = "endoflife.date lists Varnish as varnish_cache_project:varnish_cache"
 at_least = "3.0.5"
 url = "https://security.appspot.com/vsftpd.html"
 checked = "2026-12-21"
+download = "https://security.appspot.com/vsftpd.html"
 note = "vsftpd is released as tarballs on its author's site"
 
 ["thekelleys:dnsmasq"]
 at_least = "2.93"
 url = "https://thekelleys.org.uk/dnsmasq/"
 checked = "2026-12-21"
+download = "https://thekelleys.org.uk/dnsmasq/"
 note = "dnsmasq is released as tarballs on its author's site"
 
 ["sendmail:sendmail"]
 at_least = "8.18.2"
 url = "https://ftp.sendmail.org/"
 checked = "2026-12-21"
+download = "https://ftp.sendmail.org/"
 note = "Sendmail is released as tarballs on ftp.sendmail.org"
 
 # No public release list of its own

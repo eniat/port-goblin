@@ -75,6 +75,9 @@ def test_top_level_keys_in_order():
         "max_rate",
         "targets",
         "findings",
+        "options",
+        "ipv6_not_scanned",
+        "comparison",
     ]
     assert doc["max_rate"] is None
     assert document(lab_report(max_rate=50))["max_rate"] == 50
@@ -106,6 +109,8 @@ def test_one_target_per_host_with_ports_and_modules():
         "portid": 21,
         "state": "open",
         "service": {"name": "ftp", "product": "vsftpd", "version": "3.0.5", "cpes": []},
+        "title": None,
+        "server": None,
     }
     assert [m["module"] for m in third["modules"]] == ["FTP", "SSH"]
     assert all(list(m) == ["module", "findings", "tables"] for m in third["modules"])

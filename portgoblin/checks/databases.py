@@ -1,4 +1,5 @@
-"""Unauthenticated Redis (redis-info), MongoDB (mongodb-databases) and Elasticsearch (GET)."""
+"""Unauthenticated Redis (redis-info), MongoDB (mongodb-databases), Memcached (memcached-info)
+and Elasticsearch (GET)."""
 
 from __future__ import annotations
 
@@ -135,6 +136,74 @@ class MongoDbUnauthenticated(ScriptCheck):
                     )
                 )
         return out
+
+
+class _MemcachedUnauthenticated(ScriptCheck):
+    """memcached-info asks for the server's statistics. It reads no keys."""
+
+    prefix = "MEMCACHED"
+    name = "Memcached authentication"
+    scripts = ("memcached-info",)
+
+    def matches(self, port: Port) -> bool:
+        return service_name(port) in ("memcached", "memcache") or port.portid == 11211
+
+    def evaluate(self, host: Host, ports: list[Port], results: ScriptResults) -> list[Finding]:
+        out: list[Finding] = []
+        udp = self.protocol == "udp"
+        for port in ports:
+            target = hp(host, port) + ("/udp" if udp else "")
+            output = results.port_output(port, "memcached-info") or ""
+            repro = [nmap_repro(host, [port], self.scripts, udp=udp)]
+            if "Process ID" in output:
+                why = (
+                    "Anyone who can reach the port can read, change and delete everything in the "
+                    "cache, often sessions and personal data."
+                )
+                if udp:
+                    why += (
+                        " Over UDP the server can also be used to amplify denial of service "
+                        "attacks, by up to 50,000 times."
+                    )
+                label = port.service.label if port.service else "Memcached"
+                out.append(
+                    finding(
+                        "MEMCACHED",
+                        "memcached-auth",
+                        "Unauthenticated Memcached",
+                        Status.HIGH,
+                        [target],
+                        why,
+                        observed=f"{target}: statistics answered without a login ({label})",
+                        fix="Bind Memcached to localhost or a private address (-l), turn UDP off "
+                        "(-U 0), and block the port at the firewall.",
+                        reproduce=repro,
+                        refs=[nsedoc("memcached-info")],
+                    )
+                )
+            elif "memcached-info" in results.ran and port.portid == 11211:
+                out.append(
+                    finding(
+                        "MEMCACHED",
+                        "memcached-auth",
+                        "Unauthenticated Memcached",
+                        Status.OK,
+                        [target],
+                        "Statistics were not given without a login.",
+                        reproduce=repro,
+                    )
+                )
+        return out
+
+
+class MemcachedTcp(_MemcachedUnauthenticated):
+    check_id = "memcached-auth"
+    protocol = "tcp"
+
+
+class MemcachedUdp(_MemcachedUnauthenticated):
+    check_id = "memcached-auth-udp"
+    protocol = "udp"
 
 
 class ElasticsearchUnauthenticated(DirectCheck):

@@ -22,12 +22,14 @@ from portgoblin.analysis.estate import (
     ip_ranges,
     open_ports,
 )
-from portgoblin.checks.tls import parse_cert
-from portgoblin.core.models import ORDER, SEVERITIES, Host, Report, Status
+from portgoblin.checks.tls import cert_fields
+from portgoblin.core.models import ORDER, SEVERITIES, Host, Report, Script, Status
+from portgoblin.output.links import hold_links, print_layout
 from portgoblin.output.terminal import (
     COUNT_STYLE,
     STATUS_STYLE,
     _check_log,
+    _comparison,
     _kv_table,
     _limited,
     _section,
@@ -84,9 +86,15 @@ def _fields(console: Console, rows: list[tuple[str, Text | str]], indent: int) -
     table = Table(box=None, show_header=False, padding=(0, 2, 0, 0))
     table.add_column(style="grey62", no_wrap=True, min_width=LABEL_WIDTH)
     table.add_column(overflow="fold")
+    room = console.width - indent - LABEL_WIDTH - 4
+    links: dict[str, str] = {}
     for name, value in rows:
-        table.add_row(name, value if isinstance(value, Text) else escape(value))
-    console.print(Padding(table, (0, 0, 0, indent)))
+        if isinstance(value, str):
+            value = escape(hold_links(value, room, links))
+        elif name == "References":
+            value = Text(hold_links(value.plain, room, links), style=value.style)
+        table.add_row(name, value)
+    print_layout(console, Padding(table, (0, 0, 0, indent)), links)
 
 
 def _commands(commands: list[str]) -> Text:
@@ -234,9 +242,9 @@ def _results_by_host(console: Console, estate: Estate) -> None:
     for host in estate.hosts:
         counts: dict[Status, int] = {}
         for item in estate.findings:
-            status = item.status_for(host.address)
-            if status is not None:
-                counts[status] = counts.get(status, 0) + 1
+            level = item.status_for(host.address)
+            if level is not None:
+                counts[level] = counts.get(level, 0) + 1
         table.add_row(
             host.address,
             *(
@@ -422,13 +430,13 @@ def _name(value: str) -> str:
     return ", ".join(parts) or value
 
 
-def cert_summary(output: str) -> str:
-    fields = parse_cert(output)
+def cert_summary(script: Script) -> str:
+    fields = cert_fields(script)
     bits = [_name(fields.get("Subject", "?"))]
-    san = next(
+    san = fields.get("Subject Alternative Name") or next(
         (
             line.split(":", 1)[1].strip()
-            for line in output.splitlines()
+            for line in script.output.splitlines()
             if line.startswith("Subject Alternative Name:")
         ),
         "",
@@ -480,7 +488,7 @@ def _group_findings(estate: Estate, group: Shared) -> str:
         members = [a for a in group.addresses if item.status_for(a)]
         if not members:
             continue
-        statuses = {item.status_for(a) for a in members}
+        statuses = {s for a in members if (s := item.status_for(a))}
         level = SHORT.get(min(statuses, key=ORDER.index), "")
         if len(members) == len(group.addresses):
             same = _same([[e.result() for e in item.entries if e.address == a] for a in members])
@@ -526,8 +534,8 @@ def _shared(console: Console, report: Report, estate: Estate, verbose: bool) -> 
             certs = _kv_table()
             certs.columns[0].style = "grey62"
             certs.columns[1].overflow = "fold"
-            for port_label, output in group.certificates:
-                certs.add_row(f"  Certificate on {port_label}", escape(cert_summary(output)))
+            for port_label, script in group.certificates:
+                certs.add_row(f"  Certificate on {port_label}", escape(cert_summary(script)))
             console.print(certs)
         console.print()
 
@@ -593,7 +601,7 @@ def _hosts(console: Console, report: Report, estate: Estate, verbose: bool) -> N
             script = port.script("ssl-cert")
             label = f"{port.portid}/{port.protocol}"
             if script and script.output.strip() and label not in shown:
-                certs.add_row(f"    Certificate on {label}", escape(cert_summary(script.output)))
+                certs.add_row(f"    Certificate on {label}", escape(cert_summary(script)))
         if certs.row_count:
             console.print(certs)
         console.print()
@@ -648,6 +656,7 @@ def render_estate(console: Console, report: Report, verbose: bool = False) -> No
     if quiet:
         live += f", {quiet} with none"
     _summary(console, report, estate.counts(), live)
+    _comparison(console, report)
     _overview(console, estate)
     if report.checks_run or report.intel_run or estate.listed:
         _findings(console, estate, verbose)

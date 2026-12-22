@@ -31,4 +31,5 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: ruff check portgoblin tests
       - run: black --check portgoblin tests
+      - run: mypy
       - run: pytest -q

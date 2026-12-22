@@ -37,6 +37,7 @@ class EolResult:
     latest: str | None
     link: str
     product_latest: str | None = None  # the newest release of the product, any cycle
+    latest_link: str | None = None  # the page endoflife.date gives for that newest release
 
 
 class EolIndex:
@@ -55,9 +56,9 @@ class EolIndex:
                 self.by_cpe.setdefault(key.lower(), name)
         # latest_sources.toml: CPEs nmap names differently from endoflife.date.
         for key, entry in datafiles.latest_sources().items():
-            name = entry.get("endoflife")
-            if name in self.products:
-                self.by_cpe.setdefault(key.lower(), name)
+            listed = entry.get("endoflife")
+            if listed and listed in self.products:
+                self.by_cpe.setdefault(key.lower(), listed)
 
     def product_for(self, cpe: str) -> str | None:
         key = vendor_product(cpe)
@@ -101,6 +102,7 @@ class EolIndex:
             latest,
             link,
             self.newest(product.get("releases", [])),
+            self.newest_link(product.get("releases", [])),
         )
 
     @staticmethod
@@ -112,6 +114,19 @@ class EolIndex:
     def newest_release(releases: list[dict]) -> tuple[str, str | None] | None:
         """(version, date) of the newest stable release: the latest release of the newest
         release line, by release date. A line whose latest is a pre-release is skipped."""
+        latest = EolIndex._newest(releases)
+        if not latest:
+            return None
+        return str(latest["name"]), (str(latest.get("date") or "")[:10] or None)
+
+    @staticmethod
+    def newest_link(releases: list[dict]) -> str | None:
+        """The page endoflife.date gives for the newest stable release, if any."""
+        link = str((EolIndex._newest(releases) or {}).get("link") or "")
+        return link if link.startswith(("https://", "http://")) else None
+
+    @staticmethod
+    def _newest(releases: list[dict]) -> dict | None:
         stable = [
             r
             for r in releases
@@ -119,9 +134,7 @@ class EolIndex:
         ]
         if not stable:
             return None
-        newest = max(stable, key=lambda r: str(r.get("releaseDate") or ""))
-        latest = newest["latest"]
-        return str(latest["name"]), (str(latest.get("date") or "")[:10] or None)
+        return max(stable, key=lambda r: str(r.get("releaseDate") or ""))["latest"]
 
     def latest_for(self, cpe: str) -> tuple[str, str | None, str | None] | None:
         """(product name, version, date) for a CPE's product, whatever line is installed."""
@@ -134,6 +147,10 @@ class EolIndex:
             return None
         found = self.newest_release(product.get("releases", []))
         return (name, *found) if found else (name, None, None)
+
+    def link_of(self, name: str) -> str | None:
+        """The page endoflife.date gives for a product's newest release."""
+        return self.newest_link(self.products.get(name, {}).get("releases", []))
 
 
 def load_eol(

@@ -14,6 +14,8 @@ class KevEntry:
     cve_id: str
     date_added: str | None
     ransomware: str | None
+    vendor: str | None = None  # vendorProject, for example "Fortinet"
+    product: str | None = None
 
 
 @dataclass
@@ -32,7 +34,11 @@ def parse_kev(payload: dict) -> KevCatalogue:
         cve = item.get("cveID")
         if cve:
             entries[cve] = KevEntry(
-                cve, item.get("dateAdded"), item.get("knownRansomwareCampaignUse")
+                cve,
+                item.get("dateAdded"),
+                item.get("knownRansomwareCampaignUse"),
+                item.get("vendorProject"),
+                item.get("product"),
             )
     return KevCatalogue(payload.get("catalogVersion"), entries)
 

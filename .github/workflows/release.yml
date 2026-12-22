@@ -26,6 +26,7 @@ jobs:
           pip install -e ".[dev]"
           ruff check portgoblin tests
           black --check portgoblin tests
+          mypy
           pytest -q
       - name: Build
         run: |

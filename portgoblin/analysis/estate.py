@@ -18,6 +18,7 @@ from portgoblin.core.models import (
     Host,
     Port,
     Report,
+    Script,
     Status,
     ip_sort_key,
     worst,
@@ -200,7 +201,7 @@ class Shared:
     addresses: list[str]
     reasons: list[tuple[str, list[str]]]  # (reason, addresses it covers)
     same_services: bool
-    certificates: list[tuple[str, str]]  # (port label, ssl-cert output) shown once
+    certificates: list[tuple[str, Script]]  # (port label, ssl-cert) shown once
 
 
 def open_ports(host: Host) -> list[Port]:
@@ -209,8 +210,8 @@ def open_ports(host: Host) -> list[Port]:
     )
 
 
-def _cert_keys(host: Host) -> list[tuple[str, str, str]]:
-    """(key, port label, ssl-cert output) per TLS port. The key is the SHA-256 fingerprint
+def _cert_keys(host: Host) -> list[tuple[str, str, Script]]:
+    """(key, port label, ssl-cert) per TLS port. The key is the SHA-256 fingerprint
     from nmap's XML, or the subject, issuer and validity when only text is known."""
     keys = []
     for port in open_ports(host):
@@ -228,7 +229,7 @@ def _cert_keys(host: Host) -> list[tuple[str, str, str]]:
             if len(fields) < 3:
                 continue
             key = "|".join(fields)
-        keys.append((key, f"{port.portid}/{port.protocol}", script.output))
+        keys.append((key, f"{port.portid}/{port.protocol}", script))
     return keys
 
 
@@ -277,7 +278,7 @@ def find_shared(report: Report, hosts: list[Host]) -> list[Shared]:
     links: dict[tuple[str, str], set[str]] = {}
     ports: dict[tuple[str, str], list[str]] = {}
     shown: dict[tuple[str, str], str] = {}
-    certs: dict[tuple[str, str], tuple[str, str]] = {}
+    certs: dict[tuple[str, str], tuple[str, Script]] = {}
 
     def link(reason: str, key: str, address: str, port_label: str = "", text: str = "") -> None:
         links.setdefault((reason, key), set()).add(address)
@@ -286,14 +287,14 @@ def find_shared(report: Report, hosts: list[Host]) -> list[Shared]:
         shown.setdefault((reason, key), text or key)
 
     for host in hosts:
-        for key, port_label, output in _cert_keys(host):
+        for key, port_label, script in _cert_keys(host):
             text = (
                 short_fingerprint(key)
                 if key.startswith("SHA256:")
                 else "same subject, issuer and validity"
             )
             link("Same TLS certificate", key, host.address, port_label, text)
-            certs.setdefault(("Same TLS certificate", key), (port_label, output))
+            certs.setdefault(("Same TLS certificate", key), (port_label, script))
         for fingerprint, port_label in _host_keys(host):
             link(
                 "Same SSH host key",
@@ -323,8 +324,8 @@ def find_shared(report: Report, hosts: list[Host]) -> list[Shared]:
         return address
 
     shared_links = {key: members for key, members in links.items() if len(members) > 1}
-    for members in shared_links.values():
-        first, *rest = sorted(members, key=ip_sort_key)
+    for linked in shared_links.values():
+        first, *rest = sorted(linked, key=ip_sort_key)
         for other in rest:
             parent[root(other)] = root(first)
 
@@ -365,16 +366,15 @@ def ip_ranges(addresses: list[str]) -> str:
     """ "10.0.0.1-4, 10.0.0.9" for a sorted list of addresses."""
     ips = sorted({ipaddress.IPv4Address(a) for a in addresses})
     parts: list[str] = []
-    start = previous = None
-    for ip in ips:
-        if previous is not None and int(ip) == int(previous) + 1:
-            previous = ip
-            continue
-        if start is not None:
+    if not ips:
+        return ""
+    start = previous = ips[0]
+    for ip in ips[1:]:
+        if int(ip) != int(previous) + 1:
             parts.append(_range(start, previous))
-        start = previous = ip
-    if start is not None:
-        parts.append(_range(start, previous))
+            start = ip
+        previous = ip
+    parts.append(_range(start, previous))
     return ", ".join(parts)
 
 

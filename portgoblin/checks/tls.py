@@ -1,4 +1,6 @@
 """TLS on any service: certificate (ssl-cert) and protocols and ciphers (ssl-enum-ciphers).
+Mail and FTP services that offer STARTTLS get the same checks: both scripts switch to TLS
+themselves.
 
 ssl-enum-ciphers is in the intrusive category (it makes many handshakes). It is on the
 allowlist because the tester confirmed it.
@@ -18,8 +20,9 @@ from portgoblin.checks.base import (
     hp,
     nmap_repro,
     nsedoc,
+    service_name,
 )
-from portgoblin.core.models import Finding, Host, Port, Status
+from portgoblin.core.models import ORDER, Finding, Host, Port, Script, Status
 
 # shortport.ssl's LIKELY_SSL_SERVICES in nmap 7.94, plus tunnel=ssl from -sV.
 TLS_SERVICES = {
@@ -38,6 +41,18 @@ TLS_SERVICES = {
     "telnets",
     "tor-orport",
 }
+# Services nmap's TLS scripts can switch to TLS with STARTTLS (STLS on POP3, AUTH TLS on FTP),
+# and where the service scan's own output says whether it is offered.
+STARTTLS_SERVICES = {"smtp", "submission", "imap", "pop3", "ftp"}
+STARTTLS_OFFERS = {
+    "smtp-commands": re.compile(r"\bSTARTTLS\b"),
+    "imap-capabilities": re.compile(r"\bSTARTTLS"),
+    "pop3-capabilities": re.compile(r"\bSTLS\b"),
+}
+PLAIN_FALLBACK = (
+    "LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that "
+    "refuses weak TLS delivers the mail with no encryption at all."
+)
 # Levels match ProbeGoblin's for the same weakness.
 PROTOCOLS: dict[str, tuple[Status, str, str]] = {
     "SSLv2": (Status.HIGH, "SSLv2 offered", "SSLv2 is broken (DROWN) and long prohibited."),
@@ -113,6 +128,32 @@ def tls_port(port: Port) -> bool:
     if not port.service:
         return False
     return port.service.tunnel == "ssl" or (port.service.name or "") in TLS_SERVICES
+
+
+def starttls(port: Port) -> bool | None:
+    """Whether a mail or FTP service offers STARTTLS, from what the service scan collected.
+    None when nothing says, for example an import made without the default scripts."""
+    if service_name(port) not in STARTTLS_SERVICES or tls_port(port):
+        return False
+    if port.script("ssl-cert") or port.script("ssl-enum-ciphers"):
+        return True
+    for script_id, offer in STARTTLS_OFFERS.items():
+        script = port.script(script_id)
+        if script and script.output.strip():
+            return bool(offer.search(script.output))
+    # ssl-cert is a default script: it ran and got no certificate.
+    return False if port.default_scripts else None
+
+
+def plain_fallback(port: Port) -> bool:
+    """SMTP between mail servers, where TLS is optional and a failure means plain text."""
+    return port.portid == 25 and not tls_port(port)
+
+
+def capped(port: Port, level: Status) -> Status:
+    if plain_fallback(port) and ORDER.index(level) < ORDER.index(Status.LOW):
+        return Status.LOW
+    return level
 
 
 def parse_ciphers(output: str) -> tuple[list[str], str | None, list[str]]:
@@ -230,6 +271,27 @@ def parse_cert(output: str) -> dict[str, str]:
     return fields
 
 
+def cert_fields(script: Script) -> dict[str, str]:
+    """The certificate from nmap's XML, or from the text when the XML has none."""
+    return script.fields or parse_cert(script.output)
+
+
+def unread_fields(fields: dict[str, str]) -> list[str]:
+    """What a certificate check needs that nmap did not give."""
+    unread = []
+    if not fields.get("Issuer"):
+        unread.append("issuer")
+    if not fields.get("Public Key bits", "").isdigit() or fields.get(
+        "Public Key type", "unknown"
+    ) in ("", "unknown"):
+        unread.append("key")
+    if not fields.get("Signature Algorithm"):
+        unread.append("signature")
+    if _parse_time(fields.get("Not valid after", "")) is None:
+        unread.append("expiry date")
+    return unread
+
+
 def _parse_time(value: str) -> datetime | None:
     for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
         try:
@@ -249,7 +311,7 @@ class TlsCheck(ScriptCheck):
         self.now = now
 
     def matches(self, port: Port) -> bool:
-        return tls_port(port)
+        return tls_port(port) or starttls(port) is not False
 
     def host_args(self, host: Host) -> str | None:
         name = sni_name(host)
@@ -266,12 +328,25 @@ class TlsCheck(ScriptCheck):
             target = hp(host, port)
             ciphers = results.port_output(port, "ssl-enum-ciphers")
             cert = results.port_output(port, "ssl-cert")
+            found: list[Finding] = []
             if ciphers:
-                out += self._ciphers(host, port, target, ciphers)
+                found += self._ciphers(host, port, target, ciphers)
             if cert:
-                out += self._cert(host, port, target, cert, now)
+                script = port.script("ssl-cert")
+                if script is None or script.output != cert:
+                    script = Script(script_id="ssl-cert", output=cert)
+                found += self._cert(host, port, target, cert_fields(script), now)
+            elif ciphers and "ssl-cert" in results.ran:
+                found.append(self.not_assessed(host, [port], "nmap could not read the certificate"))
             if not ciphers and not cert and {"ssl-cert", "ssl-enum-ciphers"} <= results.ran:
-                out.append(self.not_assessed(host, [port], "no TLS handshake completed"))
+                if starttls(port) is None:
+                    continue  # the service does not offer STARTTLS
+                found.append(self.not_assessed(host, [port], "no TLS handshake completed"))
+            if plain_fallback(port):
+                for item in found:
+                    if item.status is Status.LOW:
+                        item.why_it_matters += f"\n{PLAIN_FALLBACK}"
+            out += found
         return out
 
     def _ciphers(self, host: Host, port: Port, target: str, output: str) -> list[Finding]:
@@ -279,7 +354,9 @@ class TlsCheck(ScriptCheck):
         repro = [nmap_repro(host, [port], ("ssl-enum-ciphers",), args=self.host_args(host))]
         out = []
         legacy = [
-            Problem(level, title, f"{name} accepted", why, "Offer TLS 1.2 and 1.3 only.")
+            Problem(
+                capped(port, level), title, f"{name} accepted", why, "Offer TLS 1.2 and 1.3 only."
+            )
             for name, (level, title, why) in PROTOCOLS.items()
             if name in protocols
         ]
@@ -300,6 +377,8 @@ class TlsCheck(ScriptCheck):
                 )
             )
         weak, least = cipher_problems(output)
+        for problem in weak:
+            problem.level = capped(port, problem.level)
         if weak:
             out.append(
                 grouped_finding(
@@ -329,9 +408,8 @@ class TlsCheck(ScriptCheck):
         return out
 
     def _cert(
-        self, host: Host, port: Port, target: str, output: str, now: datetime
+        self, host: Host, port: Port, target: str, fields: dict[str, str], now: datetime
     ) -> list[Finding]:
-        fields = parse_cert(output)
         repro = [nmap_repro(host, [port], ("ssl-cert",), args=self.host_args(host))]
         out = []
         not_after = _parse_time(fields.get("Not valid after", ""))
@@ -341,7 +419,7 @@ class TlsCheck(ScriptCheck):
                     self.prefix,
                     self.check_id,
                     "Expired TLS certificate",
-                    Status.MEDIUM,
+                    capped(port, Status.MEDIUM),
                     [target],
                     "Clients either warn or fail, and users who are used to clicking through "
                     "warnings are easier to intercept.",
@@ -361,7 +439,7 @@ class TlsCheck(ScriptCheck):
         if key_type in ("rsa", "dsa") and bits.isdigit() and int(bits) < 2048:
             problems.append(
                 Problem(
-                    Status.MEDIUM,
+                    capped(port, Status.MEDIUM),
                     "TLS certificate key under 2048 bits",
                     f"{key_type.upper()} {bits}-bit key",
                     "Keys under 2048 bits are below current minimums and may be factorable.",
@@ -373,7 +451,7 @@ class TlsCheck(ScriptCheck):
             if algorithm in signature.lower():
                 problems.append(
                     Problem(
-                        Status.MEDIUM,
+                        capped(port, Status.MEDIUM),
                         f"TLS certificate signed with {label}",
                         f"signature {signature}",
                         f"{label} signatures can be forged with collision attacks.",
@@ -407,6 +485,13 @@ class TlsCheck(ScriptCheck):
                     observed=f"{target}: subject and issuer {subject}",
                     fix="Use a certificate from a trusted (internal or public) CA.",
                     reproduce=repro,
+                )
+            )
+        unread = unread_fields(fields)
+        if unread:
+            out.append(
+                self.not_assessed(
+                    host, [port], f"nmap did not give the certificate's {', '.join(unread)}"
                 )
             )
         return out

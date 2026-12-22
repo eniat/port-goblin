@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/bin/../share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.94SVN scan initiated Tue Dec 22 12:52:37 2026 as: nmap -sS -Pn -sV -&#45;script &quot;default and not (brute or dos or exploit or intrusive)&quot; -p 25,80,110,139,143,443,445,11211 -T3 -oX tcp.xml 127.0.0.21 -->
+<nmaprun scanner="nmap" args="nmap -sS -Pn -sV -&#45;script &quot;default and not (brute or dos or exploit or intrusive)&quot; -p 25,80,110,139,143,443,445,11211 -T3 -oX tcp.xml 127.0.0.21" start="1797943957" startstr="Tue Dec 22 12:52:37 2026" version="7.94SVN" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="8" services="25,80,110,139,143,443,445,11211"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<host starttime="1797943957" endtime="1797943969"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="127.0.0.21" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+<ports><port protocol="tcp" portid="25"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="smtp" product="Postfix smtpd" hostname=" mail.lab.test" method="probed" conf="10"><cpe>cpe:/a:postfix:postfix</cpe></service><script id="ssl-date" output="TLS randomness does not represent time"></script><script id="ssl-cert" output="Subject: commonName=mail.lab.test/organizationName=Lab Ltd&#xa;Not valid before: 2026-12-22T12:51:24&#xa;Not valid after:  2027-12-22T12:51:24"><table key="subject">
+<elem key="commonName">mail.lab.test</elem>
+<elem key="organizationName">Lab Ltd</elem>
+</table>
+<table key="issuer">
+<elem key="commonName">mail.lab.test</elem>
+<elem key="organizationName">Lab Ltd</elem>
+</table>
+<table key="pubkey">
+<elem key="type">rsa</elem>
+<elem key="bits">2048</elem>
+<elem key="modulus">D4E757A06EC80CB4FEE53886256E41D90231C5C65BAC33DD0F56E2E020335CF1B051B6DD475CE596BD296D98022BF6E51278D7C9F1C02662A142830EB311B1C13E71C4D98D2CC1C04E489938F0991D7AF35E7293EFD4DE589D96F7CC62DD3AF9A6CEAB315550C71F3F9C6AB7F1EE40873EEBB145C6F16E710BC9A0C2C178A287E341BE1F1B9BB6F81523FEC1AF3F2FF638D68ACEBED5B0A29587700ECEB624A45873F987246CC2E203C3353F8557D48E59A83549F9DE7FE35B0B076436B0419B56B512DD3605E191ABD91AFDD079BFF1EC6328D6235BA61AEAF6CCFA8A897B6762FEE951E4CA5DDEF21E496FC7FB9BBED916E06668690AC7E45E5765F536E95F</elem>
+<elem key="exponent">65537</elem>
+</table>
+<table key="extensions">
+<table>
+<elem key="name">X509v3 Subject Key Identifier</elem>
+<elem key="value">8B:3E:56:92:49:A7:B8:59:B9:22:40:B4:C2:F0:A0:39:32:49:03:16</elem>
+</table>
+<table>
+<elem key="name">X509v3 Authority Key Identifier</elem>
+<elem key="value">8B:3E:56:92:49:A7:B8:59:B9:22:40:B4:C2:F0:A0:39:32:49:03:16</elem>
+</table>
+<table>
+<elem key="name">X509v3 Basic Constraints</elem>
+<elem key="value">CA:TRUE</elem>
+</table>
+</table>
+<elem key="sig_algo">sha256WithRSAEncryption</elem>
+<table key="validity">
+<elem key="notBefore">2026-12-22T12:51:24</elem>
+<elem key="notAfter">2027-12-22T12:51:24</elem>
+</table>
+<elem key="md5">c91a3d9285928d7c78ff0ddd04f2cda0</elem>
+<elem key="sha1">05ebfd869670dd2aebce5f6091d56df9dea6d4f2</elem>
+<elem key="pem">-&#45;&#45;&#45;&#45;BEGIN CERTIFICATE-&#45;&#45;&#45;&#45;&#xa;MIIDJzCCAg+gAwIBAgIJAJHJMa6qyplNMA0GCSqGSIb3DQEBCwUAMCoxEDAOBgNV&#xa;BAoMB0xhYiBMdGQxFjAUBgNVBAMMDW1haWwubGFiLnRlc3QwHhcNMjYxMjIyMTI1&#xa;MTI0WhcNMjcxMjIyMTI1MTI0WjAqMRAwDgYDVQQKDAdMYWIgTHRkMRYwFAYDVQQD&#xa;DA1tYWlsLmxhYi50ZXN0MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA&#xa;1OdXoG7IDLT+5TiGJW5B2QIxxcZbrDPdD1bi4CAzXPGwUbbdR1zllr0pbZgCK/bl&#xa;EnjXyfHAJmKhQoMOsxGxwT5xxNmNLMHATkiZOPCZHXrzXnKT79TeWJ2W98xi3Tr5&#xa;ps6rMVVQxx8/nGq38e5Ahz7rsUXG8W5xC8mgwsF4oofjQb4fG5u2+BUj/sGvPy/2&#xa;ONaKzr7VsKKVh3AOzrYkpFhz+YckbMLiA8M1P4VX1I5ZqDVJ+d5/41sLB2Q2sEGb&#xa;VrUS3TYF4ZGr2Rr90Hm/8exjKNYjW6Ya6vbM+oqJe2di/ulR5Mpd3vIeSW/H+5u+&#xa;2RbgZmhpCsfkXldl9TbpXwIDAQABo1AwTjAdBgNVHQ4EFgQUiz5WkkmnuFm5IkC0&#xa;wvCgOTJJAxYwHwYDVR0jBBgwFoAUiz5WkkmnuFm5IkC0wvCgOTJJAxYwDAYDVR0T&#xa;BAUwAwEB/zANBgkqhkiG9w0BAQsFAAOCAQEALH/GRD8VFsJXaVV/Q5LX9K5f1xfv&#xa;dRHc5Do8qW3Ku2SsaWy+ANcTpLuuG2gtUKiGl8libZ3hnHonotiaZYn6H1XY4KF7&#xa;qmokAqxruuYJSLtEg8ufIJ7szzJokMBUnydDucporAic+XR1FVJcnY8QW9tBbDcF&#xa;++WhoyIIgpSbIiXcXQbuhrDv7PhrYYuGdPFEC2n69BWcWDMIsuarCbxvPxzy1nyU&#xa;dmP0cJ5ZnGP1167s++/s/NneWvg5X/SP92wNOy41dWEVXGLy24yzs4ZApz2U45hQ&#xa;I6wI3hBQigAaY6BkBseoeldjIFZdCjFn1+cmoqjtD3f9eDo1qtGi9sjdKA==&#xa;-&#45;&#45;&#45;&#45;END CERTIFICATE-&#45;&#45;&#45;&#45;&#xa;</elem>
+</script><script id="smtp-commands" output="mail.lab.test, PIPELINING, SIZE 10240000, VRFY, ETRN, STARTTLS, AUTH PLAIN LOGIN, ENHANCEDSTATUSCODES, 8BITMIME, DSN, SMTPUTF8"/></port>
+<port protocol="tcp" portid="80"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="http" product="Apache httpd" version="2.4.18" hostname="old.lab.test" method="probed" conf="10"><cpe>cpe:/a:apache:http_server:2.4.18</cpe></service><script id="http-server-header" output="Apache/2.4.18 (Ubuntu)"><elem>Apache/2.4.18 (Ubuntu)</elem>
+</script><script id="http-auth" output="&#xa;HTTP/1.1 401 Unauthorized&#xd;&#xa;  Basic realm=Lab admin&#xa;"><table>
+<table key="params">
+<elem key="realm">Lab admin</elem>
+</table>
+<elem key="scheme">Basic</elem>
+</table>
+</script><script id="http-title" output="401 Unauthorized"><elem key="title">401 Unauthorized</elem>
+</script></port>
+<port protocol="tcp" portid="110"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="pop3" product="Dovecot pop3d" method="probed" conf="10"><cpe>cpe:/a:dovecot:dovecot</cpe></service><script id="pop3-capabilities" output="USER UIDL RESP-CODES STLS AUTH-RESP-CODE CAPA SASL(PLAIN LOGIN) PIPELINING TOP"/><script id="ssl-date" output="TLS randomness does not represent time"></script></port>
+<port protocol="tcp" portid="139"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="netbios-ssn" product="Samba smbd" version="3.X - 4.X" extrainfo="workgroup: LAB" hostname="VM" method="probed" conf="10"><cpe>cpe:/a:samba:samba</cpe></service></port>
+<port protocol="tcp" portid="143"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="imap" product="Dovecot imapd" method="probed" conf="10"><cpe>cpe:/a:dovecot:dovecot</cpe></service><script id="imap-capabilities" output="LOGIN-REFERRALS SASL-IR LITERAL+ IMAP4rev1 capabilities post-login OK have STARTTLS ID Pre-login more AUTH=PLAIN AUTH=LOGINA0001 IDLE ENABLE listed"/><script id="ssl-date" output="TLS randomness does not represent time"></script></port>
+<port protocol="tcp" portid="443"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="https" product="Apache/2.4.18 (Ubuntu)" tunnel="ssl" method="probed" conf="10"/><script id="ssl-cert" output="Subject: commonName=old.lab.test/organizationName=Lab Ltd/countryName=GB&#xa;Not valid before: 2026-12-22T12:51:24&#xa;Not valid after:  2027-12-22T12:51:24"><table key="subject">
+<elem key="commonName">old.lab.test</elem>
+<elem key="countryName">GB</elem>
+<elem key="organizationName">Lab Ltd</elem>
+</table>
+<table key="issuer">
+<elem key="commonName">old.lab.test</elem>
+<elem key="countryName">GB</elem>
+<elem key="organizationName">Lab Ltd</elem>
+</table>
+<table key="pubkey">
+<elem key="type">rsa</elem>
+<elem key="bits">1024</elem>
+<elem key="modulus">E1E7F6D2A607AF03785BA7A7C357D88DB22F887DFEB7F7FF7E2E82594FA16700867487DD9188492344191FE415C2A058863C390608EA8A188203F191DE6BD0A8CE3538A04DD59BB4C09243C7F04664583A36EDEDC8F52B47CAEA68BEF72B8C2956446F24D9E6AF0F240735BA205F4F3C8003319CE9C1BBE14625160DDD9172A3</elem>
+<elem key="exponent">65537</elem>
+</table>
+<table key="extensions">
+<table>
+<elem key="name">X509v3 Subject Key Identifier</elem>
+<elem key="value">BC:65:F0:E7:A4:06:D4:69:7F:06:0F:15:69:DD:34:1F:BA:3D:BA:15</elem>
+</table>
+<table>
+<elem key="name">X509v3 Authority Key Identifier</elem>
+<elem key="value">BC:65:F0:E7:A4:06:D4:69:7F:06:0F:15:69:DD:34:1F:BA:3D:BA:15</elem>
+</table>
+<table>
+<elem key="name">X509v3 Basic Constraints</elem>
+<elem key="value">CA:TRUE</elem>
+</table>
+</table>
+<elem key="sig_algo">sha1WithRSAEncryption</elem>
+<table key="validity">
+<elem key="notBefore">2026-12-22T12:51:24</elem>
+<elem key="notAfter">2027-12-22T12:51:24</elem>
+</table>
+<elem key="md5">a20292d7599056f7be8005413feacc10</elem>
+<elem key="sha1">3f068f5cbfd019adb216477171ea01b4753e5ca5</elem>
+<elem key="pem">-&#45;&#45;&#45;&#45;BEGIN CERTIFICATE-&#45;&#45;&#45;&#45;&#xa;MIICOjCCAaOgAwIBAgIJAMlzzbfMI/pWMA0GCSqGSIb3DQEBBQUAMDYxCzAJBgNV&#xa;BAYTAkdCMRAwDgYDVQQKDAdMYWIgTHRkMRUwEwYDVQQDDAxvbGQubGFiLnRlc3Qw&#xa;HhcNMjYxMjIyMTI1MTI0WhcNMjcxMjIyMTI1MTI0WjA2MQswCQYDVQQGEwJHQjEQ&#xa;MA4GA1UECgwHTGFiIEx0ZDEVMBMGA1UEAwwMb2xkLmxhYi50ZXN0MIGfMA0GCSqG&#xa;SIb3DQEBAQUAA4GNADCBiQKBgQDh5/bSpgevA3hbp6fDV9iNsi+Iff639/9+LoJZ&#xa;T6FnAIZ0h92RiEkjRBkf5BXCoFiGPDkGCOqKGIID8ZHea9CozjU4oE3Vm7TAkkPH&#xa;8EZkWDo27e3I9StHyupovvcrjClWRG8k2eavDyQHNbogX088gAMxnOnBu+FGJRYN&#xa;3ZFyowIDAQABo1AwTjAdBgNVHQ4EFgQUvGXw56QG1Gl/Bg8Vad00H7o9uhUwHwYD&#xa;VR0jBBgwFoAUvGXw56QG1Gl/Bg8Vad00H7o9uhUwDAYDVR0TBAUwAwEB/zANBgkq&#xa;hkiG9w0BAQUFAAOBgQBzdKev+aWKONLRsrBrD209S8Qt2ljs7A20eemuZ4j57vTp&#xa;cqm24Gx+OA6xGct6vjHLvc9o/p0WDCgpFBzU1ZVJHP5bHRvBA6tgE1F6CLPXwBSD&#xa;nQhqMAaQemkrc++Oh+jcxgOW0s///7rwPZc/EsMV/0dvaL7ImoiDI69U64wpMQ==&#xa;-&#45;&#45;&#45;&#45;END CERTIFICATE-&#45;&#45;&#45;&#45;&#xa;</elem>
+</script><script id="tls-alpn" output="&#xa;  http/1.1"><elem>http/1.1</elem>
+</script><script id="http-title" output="400 Bad Request"><elem key="title">400 Bad Request</elem>
+</script><script id="http-server-header" output="Apache/2.4.18 (Ubuntu)"><elem>Apache/2.4.18 (Ubuntu)</elem>
+</script><script id="ssl-date" output="TLS randomness does not represent time"></script></port>
+<port protocol="tcp" portid="445"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="netbios-ssn" product="Samba smbd" version="4.3.11-Ubuntu" extrainfo="workgroup: LAB" hostname="VM" method="probed" conf="10"><cpe>cpe:/a:samba:samba</cpe></service></port>
+<port protocol="tcp" portid="11211"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="memcached" product="Memcached" version="1.4.25" extrainfo="uptime 78 seconds; Ubuntu" ostype="Linux" method="probed" conf="10"><cpe>cpe:/a:memcached:memcached:1.4.25</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service></port>
+</ports>
+<hostscript><script id="smb2-time" output="&#xa;  date: 2026-12-22T12:52:48&#xa;  start_date: N/A"><elem key="date">2026-12-22T12:52:48</elem>
+<elem key="start_date">N/A</elem>
+</script><script id="smb-security-mode" output="&#xa;  account_used: guest&#xa;  authentication_level: user&#xa;  challenge_response: supported&#xa;  message_signing: disabled (dangerous, but default)"><elem key="account_used">guest</elem>
+<elem key="authentication_level">user</elem>
+<elem key="challenge_response">supported</elem>
+<elem key="message_signing">disabled</elem>
+</script><script id="smb2-security-mode" output="&#xa;  3:1:1: &#xa;    Message signing enabled but not required"><table key="3:1:1">
+<elem>Message signing enabled but not required</elem>
+</table>
+</script><script id="smb-os-discovery" output="&#xa;  OS: Windows 6.1 (Samba 4.3.11-Ubuntu)&#xa;  Computer name: \x00&#xa;  NetBIOS computer name: VM\x00&#xa;  Workgroup: LAB\x00&#xa;  System time: 2026-12-22T12:52:48+00:00&#xa;"><elem key="os">Windows 6.1</elem>
+<elem key="lanmanager">Samba 4.3.11-Ubuntu</elem>
+<elem key="server">VM\x00</elem>
+<elem key="date">2026-12-22T12:52:48+00:00</elem>
+<elem key="fqdn">\x00</elem>
+<elem key="domain_dns">\x00</elem>
+<elem key="workgroup">LAB\x00</elem>
+</script></hostscript><times srtt="27" rttvar="688" to="100000"/>
+</host>
+<runstats><finished time="1797943969" timestr="Tue Dec 22 12:52:49 2026" summary="Nmap done at Tue Dec 22 12:52:49 2026; 1 IP address (1 host up) scanned in 11.80 seconds" elapsed="11.80" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>

@@ -71,13 +71,15 @@ sudo "$(command -v portgoblin)" resume <run-id>
 - **Exclusions:** `--exclude` and `--exclude-file` take the same formats. Excluded addresses are removed from the list and also passed to nmap as `--excludefile`, as a second guard.
 - **Hostnames:**
     - Resolved once, at pre-flight, to every IPv4 address they have. Each address is scanned.
+    - A hostname that also has an IPv6 address is named at pre-flight and in the report (`IPv6 address not scanned`, OBSERVATION). This is a DNS lookup only: IPv6 addresses are never scanned.
     - nmap gets the addresses, never the names, so it cannot resolve them differently later.
     - TLS checks send the hostname as SNI, so you see the certificate the client serves for that name. Web URLs in the report use the hostname.
 - **Check that every address is the client's:**
     - CDN, WAF and shared hosting addresses (Cloudflare, Akamai, CloudFront, Fastly, Azure Front Door, Imperva, shared web hosts) belong to the provider, not the client. The client cannot authorise testing them.
     - Pre-flight warns for every hostname, for every address whose reverse DNS looks like one of these providers, and for any private, loopback, CGNAT or reserved address in an external scope.
     - The report adds a SCOPE observation ("Address may belong to a CDN or hosting provider") when reverse DNS, a service banner or an HTTP Server header points at a provider.
-- **Limits:** IPv6 is not supported in this version. Scopes over 65,536 addresses are refused (`scan.max_hosts`).
+- **Certificate names:** hostnames in the certificates that are not in the scope are listed as an observation ("Certificate names not in the scope"). They were not scanned, and need the client's approval first. Addresses that look like a CDN are left out, as their certificates carry other customers' names.
+- **Limits:** scanning is IPv4 only. Scopes over 65,536 addresses are refused (`scan.max_hosts`).
 
 ## What it sends to client hosts
 
@@ -89,11 +91,11 @@ This section is written to be copied into rules of engagement.
     - Full TCP scan at `--min-rate 100` packets per second (`--rate` changes it).
     - `--max-rate N` caps every nmap call, including the follow-up checks, at N packets per second. Use it when the rules of engagement set a maximum rate.
     - Hosts are checked one at a time after the scan.
-- **Root:** live scans need root for SYN (`-sS`) and UDP (`-sU`) scans. Imports need root only for the UDP checks (SNMP and IPMI).
+- **Root:** live scans need root for SYN (`-sS`) and UDP (`-sU`) scans. Imports need root only for the UDP checks (SNMP, IPMI, DNS, NTP, IKE and Memcached).
 - **Scan phases** (external mode):
     1. All TCP ports: `nmap -sS -Pn -p- -T3 --min-rate 100 --max-retries 2`
     2. Service detection on the open TCP ports, per host: `nmap -sS -Pn -sV --script "default and not (brute or dos or exploit or intrusive)" -p <open ports> -T3`
-    3. Top 200 UDP ports: `nmap -sU -Pn --top-ports 200 -sV --version-intensity 0 -T3 --max-retries 1`. Runs alongside the TCP phases. `--tcp-only` skips it.
+    3. Top 200 UDP ports plus 1194 (OpenVPN), 3702 (WS-Discovery) and 11211 (Memcached), which nmap's top 200 leaves out: `nmap -sU -Pn -p <the list> -sV --version-intensity 0 -T3 --max-retries 1`. Runs alongside the TCP phases. `--tcp-only` skips it.
 - **Follow-up checks:** one attempt per service, read-only, only anonymous, null, guest or `public` access:
 
 | Service | What is sent |
@@ -114,8 +116,18 @@ This section is written to be copied into rules of engagement.
 | X11 | nmap `x11-access`, unless service detection already answered it |
 | IPMI (UDP) | nmap `ipmi-version`, `ipmi-cipher-zero` |
 | TLS (any TLS port) | nmap `ssl-cert` and `ssl-enum-ciphers` |
+| SMTP (25, 587), IMAP (143), POP3 (110) and FTP (21) that offer STARTTLS | The same two scripts, which ask for STARTTLS first |
+| SMTP | nmap `smtp-commands` (`EHLO` and `HELP`). No mail is sent and no address is tried. Usually reused from service detection. |
+| IMAP, POP3 | nmap `imap-capabilities`, `pop3-capabilities` (the capability list, no login). Usually reused from service detection. |
+| DNS (53/udp) | nmap `dns-recursion`: one lookup of `www.wikipedia.org`. A server with open recursion then looks that outside name up itself, so it sends DNS traffic to servers outside the scope. |
+| NTP (123/udp) | nmap `ntp-info` (one time request and one control query) |
+| IKE VPN (500/udp) | nmap `ike-version` (four handshake requests, in main and aggressive mode, to read the vendor ID; no key or login) |
+| Memcached (11211 TCP and UDP) | nmap `memcached-info` (`stats` and settings, no keys or values) |
+| Kubernetes API (6443), kubelet (10250, 10255), etcd (2379) | One `GET /version` each |
 
 - **Intrusive:** `ssl-enum-ciphers` is in nmap's intrusive category because it makes many TLS handshakes (one per protocol and cipher suite). It is on by default; remove it from `nse.allowlist` in the config to skip it. Everything else is in nmap's safe category.
+- **Given as a command, never sent:** zone transfers (`dig axfr`), the open relay test (`smtp-open-relay`), NTP `monlist` and capturing an IKE aggressive mode hash (`ike-scan -A`). Each is a manual check with the command to run by hand.
+- **No extra traffic:** the edge device, NTLM, Basic authentication, Java, Memcached version, page title and certificate name results are all read from what service detection already collected.
 - **Never sent:** password guesses, writes, file downloads, exploits, or anything to an address outside the scope. HTTP requests ignore proxy settings and never follow redirects, so they cannot leave the scope.
 - **Response size:** each HTTP answer is read up to 256 KB. If more follows, the check log says `cut at the 256 KB limit`, an Elasticsearch index list says `list cut at the size limit`, and an answer that cannot be read because of the cut is NOT ASSESSED with `body over the size limit`.
 - **Imports:** before the checks, up to 5 hosts get one TCP connect each on a known open port, to see whether this machine can reach them.
@@ -144,11 +156,11 @@ tmux new -s portgoblin
 
 ### Levels for internet-facing services
 
-- **CRITICAL:** anyone on the internet gets in with no credentials. For example an unauthenticated Docker API or Redis, VNC with no password, an open X11 server, IPMI cipher zero, or a KEV-listed CVE with CVSS 9 or more.
-- **HIGH:** serious exposure that needs little or no effort. For example unauthenticated MongoDB or Elasticsearch, SMB, NetBIOS, RPC or NFS reachable from the internet, rlogin or rsh, SSLv2 or SSLv3, anonymous or export TLS suites.
-- **MEDIUM:** a real weakness that needs a condition to exploit. For example a database, RDP, Telnet, WinRM or container API exposed, RDP without NLA, anonymous FTP or LDAP search, SNMP `public`, an expired or weak certificate, end-of-life software.
+- **CRITICAL:** anyone on the internet gets in with no credentials. For example an unauthenticated Docker API or Redis, VNC with no password, an open X11 server, IPMI cipher zero, a Java debug port, or a KEV-listed CVE with CVSS 9 or more.
+- **HIGH:** serious exposure that needs little or no effort. For example unauthenticated MongoDB, Elasticsearch, Memcached or etcd, Basic authentication over plain HTTP, SMB, NetBIOS, RPC or NFS reachable from the internet, rlogin or rsh, SSLv2 or SSLv3, anonymous or export TLS suites.
+- **MEDIUM:** a real weakness that needs a condition to exploit. For example a database, RDP, Telnet, WinRM or container API exposed, RDP without NLA, anonymous FTP or LDAP search, SNMP `public`, a firewall or hypervisor login page, mail logins offered without encryption, open DNS recursion, an expired or weak certificate, end-of-life software.
 - **LOW:** hardening that matters. For example TLS 1.0 or 1.1, CBC or SHA-1 SSH algorithms, a self-signed certificate, SNMP reachable.
-- **INFO:** worth reporting, harmless alone. For example SSH reachable from the internet, RDP's NTLM host and domain names, rsync module names.
+- **INFO:** worth reporting, harmless alone. For example SSH reachable from the internet, NTLM host and domain names, rsync module names, an edge device and what identified it.
 - **Other statuses:**
     - `MANUAL CHECK`: a possible issue PortGoblin deliberately did not confirm, with the steps to confirm it.
     - `OBSERVATION`: context, for example an address that may belong to a CDN.
@@ -158,6 +170,7 @@ tmux new -s portgoblin
     - anonymous FTP is HIGH when nmap marks part of it writeable (from the listing, nothing is written)
     - NFS is HIGH when an export allows any host
     - an SMB null or guest share listing is HIGH when netexec reports READ or WRITE on a share other than `IPC$`
+- **Lowered levels:** TLS problems on SMTP port 25 are LOW at most. Mail between servers falls back to plain text by design, so refusing weak TLS there can mean no encryption at all. "Why it matters" says so.
 - **Tool ratings:** where a tool gives its own rating, "Why it matters" ends with it, for example "Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH."
 - **CVE levels** follow CVSS: 9 and over CRITICAL, 7 HIGH, 4 MEDIUM, anything lower LOW. With no score the result is a manual check.
 - Every finding rated LOW or worse, and every manual check, has a reproduce command that is safe to run as it is.
@@ -258,16 +271,25 @@ Shared infrastructure   1 group
 | Prefix | Area |
 |---|---|
 | EXPOSE | Services exposed to the internet (external mode) |
-| SCOPE | Addresses that may belong to a provider (external mode) |
-| TLS, SSH, FTP, SMB, RDP, SNMP, NFS, LDAP, REDIS, MONGO, ES, DOCKER, RSYNC, VNC, X11, IPMI, CLEAR | Follow-up checks |
+| EDGE | VPN gateways, firewalls and other edge devices (external mode) |
+| SCOPE | Addresses that may belong to a provider, certificate names not in the scope (external mode) and IPv6 addresses not scanned |
+| TLS, SSH, FTP, SMB, RDP, SNMP, NFS, LDAP, REDIS, MONGO, ES, MEMCACHED, DOCKER, K8S, RSYNC, VNC, X11, IPMI, CLEAR, MAIL, DNS, NTP, IKE | Follow-up checks |
+| NTLM, WEB, JAVA | Findings read from what service detection already collected |
 | VER, EOL | Version intelligence |
 | CHK | Follow-up checks as a whole (for example skipped at the prompt) |
 
 ## Version intelligence
 
-For every open service with a versioned CPE from `-sV`, PortGoblin looks up:
+For every open service with a known version, PortGoblin looks up the items below. The version comes from:
 
-- CVEs from NVD, with each CVE's CVSS score
+- the CPE nmap gives
+- nmap's version joined to a CPE that has none, without the distro suffix (Samba `4.3.11-Ubuntu` is 4.3.11)
+- a product or Server header in `Name/version` form, such as `Apache/2.4.18 (Ubuntu)`, for known products only
+- `mysql-info`, `ms-sql-info` and `memcached-info`, when nmap ran them
+
+A range such as `3.X - 4.X` is never used as a version.
+
+- CVEs from NVD for that exact version, with each CVE's CVSS score. Where NVD lists a product under more than one vendor (nginx, MySQL, Redis), all are asked
 - the CISA Known Exploited Vulnerabilities flag
 - the FIRST EPSS score
 - Exploit-DB entries (`searchsploit`, local) and Metasploit modules (local module metadata)
@@ -278,8 +300,14 @@ Results:
 
 - Services with a KEV-listed CVE or a Metasploit module become VER findings at the CVSS band of the worst such CVE.
 - End-of-life releases become EOL findings at MEDIUM.
+- Services with a newer release and no VER or EOL finding are listed in one MANUAL CHECK finding, `Outdated services`. Distros backport fixes without changing the version, so confirm the installed package first.
 - Everything else is in the Vulnerable versions table, with every CVE under `--verbose`. Its Latest column shows each latest release with its date and source, for example `10.6p2 (2026-07-01, GitHub openssh/openssh-portable)` or `8.12.2 (<date>, endoflife.date)`.
 - A newer upstream release does not prove the installed package is unpatched: distro builds such as `8.9p1 Ubuntu-3ubuntu0.10` carry backported fixes. Only the first word of a version is compared, in the vendor's own format (9.6p1 is older than 9.9p1).
+- **Fix** names the product, the version to move to and where to get it, for example `Apache httpd: upgrade to 2.4.72 or later: https://httpd.apache.org/download.cgi`:
+    - A release line that is still supported gives its own latest release as well as the newest.
+    - A distro build (Ubuntu, Debian, el8 and so on) says to install the distro's current package first, with the upstream link second.
+    - The link is the product's download page, else its GitHub releases, else the page endoflife.date gives. With none of these there is no link.
+    - Links are only in Fix, never in the tables, and are never split across lines.
 - Every result is version-based and unconfirmed: distro builds often backport fixes without changing the version string, so confirm before reporting.
 
 ### When a lookup fails
@@ -329,7 +357,9 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --no-intel --save results.txt
 
 - These lookups follow your proxy settings. Traffic to the client's hosts does not.
 - Results are cached for 24 hours in `~/.cache/portgoblin`.
+- **Edge devices** (FortiGate, NetScaler, Ivanti and so on) rarely give a version. PortGoblin then shows how many CVEs CISA KEV lists for the product, and the newest, as a manual check that says the version is not known. See [Checks: Edge devices](checks.md#edge-devices).
 - **Limitations:**
+    - nmap reports most recent Samba releases as `4.6.2`, which is a guess from the protocol. Confirm a Samba 4.6.2 result before reporting it.
     - Where neither endoflife.date nor `latest_sources.toml` covers a product, Latest is Unknown. IIS, FileZilla Server and IBM Db2 have no release list PortGoblin can read; see [Checks: Latest versions](checks.md#latest-versions).
     - searchsploit's `--json` output has not been checked on Kali. Run `searchsploit --json vsftpd 2.3.4` once to confirm it.
     - If NVD cannot be reached at all, PortGoblin stops asking it after the first failure and uses cached answers and searchsploit for the rest, as above.
@@ -345,12 +375,12 @@ portgoblin import full-tcp.xml --json results.json --html report.html
 ```
 
 - `--save`, `--json` and `--html` work on `scan`, `import` and `resume`, and can be used together. Each is one file for the whole run.
-- Finding IDs are the same in all three and in the terminal for the same run.
+- Finding IDs are the same in all three and in the terminal for the same run. They can change between runs.
 - All three pass through the same mask, so nothing is in the JSON or HTML that `--save` would hide. The only secret PortGoblin holds is `NVD_API_KEY`, which no output ever contains.
 - **HTML:** one page that opens offline, with no outside fonts or scripts and a Content-Security-Policy that allows only its own script. Filters by level, host, module and text; Copy buttons on reproduce commands; a Copy as Markdown button beside every table (a GitHub pipe table ready to paste into a report); a Markdown row on version findings (below); for several hosts, a By finding view (overview grid, each finding once with its hosts, shared infrastructure) and a By host view.
 - **JSON:** the same layout as ProbeGoblin's `--json`, so one parser can read both:
-    - Top level: `tool` (`"PortGoblin"`), `version`, `schema` (`1`), `generated` (UTC), `levels` (worst first), then `mode`, `scope`, `excluded`, `max_rate` (the `--max-rate` the run kept to, or `null`), `targets`, and `findings` for results about the run itself that name no host (a lookup source that did not answer).
-    - One entry in `targets` per host: `target` (the scope name or the address), `host`, `ips`, `hostnames`, `skipped_reason` (down or excluded, otherwise `null`), `counts` per level, `ports` (protocol, port, state, service name, product, version and CPEs), and `modules`.
+    - Top level: `tool` (`"PortGoblin"`), `version`, `schema` (`1`), `generated` (UTC), `levels` (worst first), then `mode`, `scope`, `excluded`, `max_rate` (the `--max-rate` the run kept to, or `null`), `options` (`tcp`, `udp`, `top_udp`, `checks`, `intel`), `ipv6_not_scanned`, `comparison` (from `--compare`, or `null`), `targets`, and `findings` for results about the run itself that name no host (a lookup source that did not answer).
+    - One entry in `targets` per host: `target` (the scope name or the address), `host`, `ips`, `hostnames`, `skipped_reason` (down or excluded, otherwise `null`), `counts` per level, `ports` (protocol, port, state, service name, product, version, CPEs, page title and Server header), and `modules`.
     - One module per check prefix (`SSH`, `TLS`, `VER` and so on), each `{"module", "findings", "tables"}`. `VER` carries the host's Vulnerable versions table.
     - One finding per host and port, with ProbeGoblin's fields: `finding_id`, `title`, `status`, `affected_url` (`host:port`, or the host), `observed` (that host's own lines), `expected` (always `null`), `why_it_matters`, `remediation`, `reproduce`, `manual_steps`, `references`.
     - Then PortGoblin's own: `check` (a stable key such as `tls/self-signed-tls-certificate` that never holds a host, port or version), `prefix`, `hosts` (every `host:port` the finding affects), `port`, `protocol`, `service`, and `cves` (`cve`, `cvss`, `epss`, `kev`, `exploitdb`, `metasploit`) for version findings, and `markdown` (below, or `null`).
@@ -366,12 +396,39 @@ portgoblin import full-tcp.xml --json results.json --html report.html
 - Latest version is the newest stable release of the product, from the source in [Checks: Latest versions](checks.md#latest-versions). `Unsupported (latest X)` or `Unsupported` when the installed release is end of life, `X or later` for a release known to exist on a project's own site, `Replaced by …` for a replaced product, and `Unknown` when no source covers the product or the source did not answer.
 - CVEs lists every CVE matched for that version, worst CVSS first. `None known` only when NVD (or its cache) answered with none; `CVEs not checked` when no source answered, so a failed lookup never reads as a clean result.
 
+## Comparing with an earlier scan
+
+```bash
+sudo "$(command -v portgoblin)" scan -f scope.txt --compare last-time.json --save results.txt --json results.json
+```
+
+- `--compare` takes a PortGoblin `--json` file, from 0.1.1 or later, and works on `scan`, `import` and `resume`. The comparison is in the terminal, `--save`, `--json` and `--html`.
+- **Ports:** new, closed, changed (another product or version) and not checked.
+- **Findings:** new, fixed, still present and not checked. They are matched on host, port and check key, never on the finding ID. Where one check raised several findings on a port, the title has to match too. A changed level is noted, for example `was HIGH`.
+- **Not checked is never fixed:** a host or port that was not scanned or did not answer this time, a check that did not run, a lookup that failed and a version finding whose service still has the same version are all `not checked`, with the reason.
+- A port that a firewall now drops does not answer, so it is `not checked` (`port did not answer (filtered)`). Only a port that answers as closed is `closed`.
+- It warns when the scope, mode, options or PortGoblin version differ between the two scans. Files from 0.1.3 and earlier do not record their options.
+
+## Web targets for ProbeGoblin
+
+```bash
+sudo "$(command -v portgoblin)" scan -f scope.txt --web-targets web.txt
+```
+
+```bash
+probegoblin scan -f web.txt
+```
+
+- One URL per line for every open web service, with the scope hostname when there is one, else the IP. No duplicates. A `#` line above a URL gives its page title and Server header, which ProbeGoblin skips.
+- Addresses that look like a CDN are left out unless you gave the hostname. PortGoblin says how many it left out.
+
 ## Commands and options
 
 ```bash
 sudo "$(command -v portgoblin)" scan -f scope.txt --save results.txt
 sudo "$(command -v portgoblin)" scan -f scope.txt --save results.txt --json results.json --html report.html
 sudo "$(command -v portgoblin)" scan 203.0.113.10 --tcp-only
+sudo "$(command -v portgoblin)" scan -f scope.txt --compare last-time.json --web-targets web.txt
 sudo "$(command -v portgoblin)" scan -f scope.txt --exclude-file exclude.txt --max-rate 200
 portgoblin import full-tcp.xml udp.xml --save results.txt
 portgoblin import full-tcp.xml --max-rate 50 --no-intel
@@ -391,7 +448,7 @@ portgoblin --version
 | `--external` | The default: no host discovery (`-Pn`), exposure and provider findings. |
 | `--internal` | Internal network: host discovery first, no exposure or provider findings. On `import`, it says the scan was internal. |
 | `--tcp-only`, `--udp-only` | Skip the other protocol. |
-| `--top-udp N` | Top UDP ports (default 200). |
+| `--top-udp N` | Top UDP ports (default 200). 1194, 3702 and 11211 are always added. |
 | `--rate PPS` | `--min-rate` for the full TCP scan (default 100 external, 300 internal). |
 | `--max-rate PPS` | nmap `--max-rate` on every nmap call, follow-up checks included. Also lowers `--rate` to match. |
 | `--no-checks` | Skip follow-up checks. |
@@ -399,6 +456,8 @@ portgoblin --version
 | `--save FILE` | Also write the report as plain text. |
 | `--json FILE` | Also write the results as JSON (see [Reports](#reports)). |
 | `--html FILE` | Also write an HTML report that works offline (see [Reports](#reports)). |
+| `--web-targets FILE` | Also write the web services as URLs for ProbeGoblin (see [Web targets for ProbeGoblin](#web-targets-for-probegoblin)). |
+| `--compare FILE` | Compare with an earlier `--json` file (see [Comparing with an earlier scan](#comparing-with-an-earlier-scan)). |
 | `--keep-raw DIR` | Copy the raw nmap files there before the working directory is deleted. |
 | `-y`, `--yes` | Skip `Proceed? [y/N]`. |
 | `-v`, `--verbose` | Every port with its CPE, every CVE, every observed line, references, and the log of what each check sent. |
@@ -464,6 +523,13 @@ Every follow-up script is checked against nmap's `script.db` before it runs: it 
 | ipmi-version | discovery, safe | IPMI |
 | ipmi-cipher-zero | safe, vuln | IPMI |
 | ssl-cert | default, discovery, safe | TLS |
+| smtp-commands | default, discovery, safe | Mail logins, VRFY and EXPN |
+| imap-capabilities | default, safe | Mail logins |
+| pop3-capabilities | default, discovery, safe | Mail logins |
+| dns-recursion | default, safe | DNS recursion |
+| ntp-info | default, discovery, safe | NTP |
+| ike-version | default, discovery, safe, version | IKE VPN |
+| memcached-info | discovery, safe | Memcached |
 | ssl-enum-ciphers | discovery, **intrusive** | TLS. Confirmed by the tester: it makes many TLS handshakes. |
 
 ## Configuration
@@ -499,7 +565,7 @@ sudo "$(command -v portgoblin)" scan 10.0.0.0/24 --internal --save internal.txt
 - **Host discovery** runs first: `nmap -sn -PE -PP -PS21,22,25,80,135,139,443,445,3389 -PA80,443 -T3`. On the local subnet nmap uses ARP instead, which almost every host answers. Later phases scan only hosts found live.
 - A host that answers none of those probes is reported as down ("no reply to host discovery"). If you know it is up but it filters them, scan it without `--internal`: external mode skips discovery.
 - The full TCP scan runs at `--min-rate 300`. One host takes under 4 minutes before service detection and UDP.
-- No exposure (EXPOSE) or provider (SCOPE) findings: being reachable on an internal network is expected.
+- No exposure (EXPOSE), edge device (EDGE) or provider (SCOPE) findings: being reachable on an internal network is expected.
 - Checks that matter most internally: SMB signing (NTLM relay), null and guest SMB sessions, LDAP anonymous search, NFS exports, IPMI, X11 and SNMP.
 - The private address warning in pre-flight only applies to external scopes.
 
@@ -509,11 +575,11 @@ sudo "$(command -v portgoblin)" scan 10.0.0.0/24 --internal --save internal.txt
 git clone https://github.com/eniat/port-goblin.git && cd port-goblin
 python3 -m venv .venv && . .venv/bin/activate
 pip install -e '.[dev]'
-ruff check portgoblin tests && black --check portgoblin tests && pytest
+ruff check portgoblin tests && black --check portgoblin tests && mypy && pytest
 ```
 
 - GitHub Actions (`.github/workflows/ci.yml`) runs the same checks on Python 3.11, 3.12 and 3.13.
 - Releases: bump `__version__` in `portgoblin/__init__.py` (the only place the version is set), move the notes under `[Unreleased]` in `CHANGELOG.md` into a dated section for that version, then push a `vX.Y.Z` tag. `.github/workflows/release.yml` checks the tag matches the version, runs the checks, builds the package and publishes a GitHub release with that CHANGELOG section.
 - Tests use saved fixtures and never touch the network or run nmap.
-- `tests/fixtures/checks/` holds real output from FTP, SSH, Samba, SNMP, Redis, LDAP, rsync, VNC, X11 and TLS servers, plus netexec and smbclient output. `crafted_from_nsedoc.xml` copies nmap's own examples for RDP, NFS, MongoDB and IPMI.
+- `tests/fixtures/checks/` holds real output from FTP, SSH, Samba, SNMP, Redis, LDAP, rsync, VNC, X11 and TLS servers, plus netexec and smbclient output. The `ubuntu1604_*.xml` files there and in `tests/fixtures/nmap/` are real scans of an Ubuntu 16.04 lab (Samba, Apache httpd, Postfix, Dovecot, Memcached, ntpd). `crafted_from_nsedoc.xml` copies nmap's own examples for RDP, NFS, MongoDB and IPMI.
 - `tests/fixtures/intel/` holds trimmed responses from NVD, CISA KEV, FIRST EPSS, endoflife.date and Metasploit's module metadata.

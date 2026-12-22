@@ -18,17 +18,30 @@ from rich.table import Table
 from rich.text import Text
 
 from portgoblin import TAGLINE, __version__
+from portgoblin.analysis.compare import FINDING_CHANGES, PORT_CHANGES, counts
 from portgoblin.analysis.estate import is_multi_host
 from portgoblin.analysis.quick_wins import Sections, host_counts, sections
 from portgoblin.analysis.services import group_services, open_filtered_udp
 from portgoblin.analysis.versions import LABEL
 from portgoblin.core import nmap_runner as nr
 from portgoblin.core.engine import RunState, state_summary
-from portgoblin.core.models import ORDER, SEVERITIES, Finding, Host, Report, Status, VersionRow
+from portgoblin.core.models import (
+    ORDER,
+    SEVERITIES,
+    Comparison,
+    Finding,
+    Host,
+    Report,
+    Status,
+    VersionRow,
+)
+from portgoblin.core.nmap_runner import EXTRA_UDP
 from portgoblin.core.preflight import PreflightPlan, ToolStatus, format_duration, timing_label
 from portgoblin.output import art
+from portgoblin.output.links import hold_links, print_layout
 
 PORT_LIST_LIMIT = 12
+FINDING_MARGIN = 22  # a finding's label column and the padding of both columns
 
 
 def make_console(no_color: bool = False) -> Console:
@@ -179,7 +192,10 @@ def render_preflight(
         phases += ["2 all TCP ports", "3 TCP service detection"]
     if plan.options.udp:
         when = "parallel with TCP" if plan.options.udp_parallel and plan.options.tcp else ""
-        phases.append(f"4 UDP top {plan.options.top_udp} ports" + (f" ({when})" if when else ""))
+        extra = " and ".join([", ".join(str(p) for p in EXTRA_UDP[:-1]), str(EXTRA_UDP[-1])])
+        phases.append(
+            f"4 UDP top {plan.options.top_udp} ports plus {extra}" + (f" ({when})" if when else "")
+        )
     table.add_row("Phases", ", ".join(phases))
     table.add_row("Follow-up checks", checks)
     if intel:
@@ -357,6 +373,99 @@ def _summary(
     console.print()
 
 
+CHANGE_STYLE = {
+    "new": "bold red3",
+    "closed": "bold green3",
+    "fixed": "bold green3",
+    "changed": "bold dark_orange",
+    "still present": "bold yellow3",
+    "not checked": "grey50",
+}
+
+
+def change_counts(changes: list, order: tuple[str, ...]) -> str:
+    """For example "1 new | 2 fixed | 5 still present | 0 not checked"."""
+    found = counts(changes)
+    return " | ".join(f"{found.get(change, 0)} {change}" for change in order)
+
+
+def _change_table(columns: list[str]) -> Table:
+    table = Table(box=box.SIMPLE_HEAD, header_style="bold green3", border_style="grey42")
+    for column in columns:
+        table.add_column(column, overflow="fold")
+    return table
+
+
+def port_change_rows(comparison: Comparison) -> list[list[str]]:
+    rows = []
+    for item in comparison.ports:
+        service = item.after or item.before or "-"
+        if item.before and item.after:
+            service = f"{item.before} to {item.after}"
+        rows.append([item.change, item.target, service, item.note or "-"])
+    return rows
+
+
+def finding_change_rows(comparison: Comparison) -> list[list[str]]:
+    """One row per change, finding and note, with every host:port it applies to."""
+    grouped: dict[tuple[str, str, str, str], list[str]] = {}
+    for item in comparison.findings:
+        key = (item.change, STATUS_STYLE[item.status][0], item.title, item.note or "-")
+        targets = grouped.setdefault(key, [])
+        if item.target not in targets:
+            targets.append(item.target)
+    return [
+        [change, level, title, ", ".join(targets), note]
+        for (change, level, title, note), targets in grouped.items()
+    ]
+
+
+PORT_CHANGE_COLUMNS = ["Change", "Host:Port", "Service", "Note"]
+FINDING_CHANGE_COLUMNS = ["Change", "Level", "Finding", "Host:Port", "Note"]
+
+
+def compared_with(comparison: Comparison) -> str:
+    made = f", PortGoblin {comparison.version}" if comparison.version else ""
+    when = f", {comparison.generated}" if comparison.generated else ""
+    return f"{comparison.file}{made}{when}"
+
+
+def _comparison(console: Console, report: Report) -> None:
+    """--compare: what changed since the earlier scan."""
+    comparison = report.comparison
+    if comparison is None:
+        return
+    _section(console, "Compared with an earlier scan")
+    console.print(compared_with(comparison), markup=False, soft_wrap=True)
+    for warning in comparison.warnings:
+        console.print(f"[yellow]Warning:[/yellow] {escape(warning)}")
+    for name, changes, order, columns, rows in (
+        (
+            "Ports",
+            comparison.ports,
+            PORT_CHANGES,
+            PORT_CHANGE_COLUMNS,
+            port_change_rows(comparison),
+        ),
+        (
+            "Findings",
+            comparison.findings,
+            FINDING_CHANGES,
+            FINDING_CHANGE_COLUMNS,
+            finding_change_rows(comparison),
+        ),
+    ):
+        console.print()
+        console.print(f"[bold green3]{name}[/]  {change_counts(changes, order)}")
+        if not rows:
+            continue
+        table = _change_table(columns)
+        for row in rows:
+            table.add_row(Text(row[0], style=CHANGE_STYLE[row[0]]), *(escape(c) for c in row[1:]))
+        console.print(table)
+    console.print()
+
+
 def _results_by_host(console: Console, report: Report, parts: Sections) -> None:
     """One column per status except OK, as in ProbeGoblin's combined table."""
     if not (report.checks_run or report.intel_run):
@@ -470,7 +579,10 @@ def _services(console: Console, report: Report) -> None:
         console.print()
         console.print(f"[bold green3]{escape(group.name)}[/] ({len(group.entries)})")
         for entry in group.entries:
-            console.print(entry, markup=False, soft_wrap=True)
+            line = Text(entry)
+            if entry in group.labels:
+                line.append(f"  {group.labels[entry]}", style="grey62")
+            console.print(line, soft_wrap=True)
     udp_of = open_filtered_udp(report.scan)
     if udp_of:
         console.print()
@@ -569,16 +681,19 @@ def _finding_block(console: Console, finding: Finding, verbose: bool) -> None:
         lines = _limited(finding.observed.splitlines(), verbose)
         table.add_row("Observed", escape("\n".join(lines)))
     table.add_row("Why", escape(finding.why_it_matters))
+    room = console.width - FINDING_MARGIN
+    links: dict[str, str] = {}
     if finding.remediation:
-        table.add_row("Fix", escape(finding.remediation))
+        table.add_row("Fix", escape(hold_links(finding.remediation, room, links)))
     if finding.reproduce:
         commands = "\n".join(_limited(finding.reproduce, verbose, 2))
         table.add_row("Reproduce", Text(commands, style="cyan"))
     if finding.manual_steps:
         table.add_row("Manual", escape("\n".join(finding.manual_steps)))
     if finding.references and verbose:
-        table.add_row("References", Text("\n".join(finding.references), style="grey62"))
-    console.print(table)
+        references = hold_links("\n".join(finding.references), room, links)
+        table.add_row("References", Text(references, style="grey62"))
+    print_layout(console, table, links)
     console.print()
 
 
@@ -793,6 +908,7 @@ def render_report(console: Console, report: Report, verbose: bool = False) -> No
     parts = sections(report.findings)
     banner(console)
     _summary(console, report, parts.counts())
+    _comparison(console, report)
     if report.checks_run or report.intel_run:
         _quick_wins(console, parts, verbose)
     _observations(console, parts, verbose)

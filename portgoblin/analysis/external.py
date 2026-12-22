@@ -9,8 +9,11 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+from portgoblin.analysis.edge import edge_devices, edge_findings, kev_findings
 from portgoblin.checks.base import finding, hp
+from portgoblin.checks.tls import cert_fields
 from portgoblin.core.models import Finding, Host, Port, ScanResult, Status
+from portgoblin.intelligence.kev import KevCatalogue
 
 
 @dataclass(frozen=True)
@@ -24,6 +27,7 @@ class Exposure:
     fix: str
 
 
+MAX_CERT_NAMES = 30
 FIREWALL_FIX = (
     "Remove the service from the internet: allow only known source addresses at the firewall, "
     "or put it behind a VPN."
@@ -77,6 +81,7 @@ EXPOSURES = [
                 ("tcp", 9200),
                 ("tcp", 9300),
                 ("tcp", 11211),
+                ("udp", 11211),
                 ("tcp", 27017),
             }
         ),
@@ -125,6 +130,49 @@ EXPOSURES = [
         FIREWALL_FIX,
     ),
     Exposure(
+        "Message queue or cluster service exposed to the internet",
+        Status.MEDIUM,
+        frozenset({"mqtt", "secure-mqtt", "amqp", "amqps", "zookeeper", "kafka", "epmd"}),
+        ("rabbitmq", "zookeeper", "kafka", "mosquitto", "activemq"),
+        frozenset({("tcp", 1883), ("tcp", 8883), ("tcp", 5671), ("tcp", 5672), ("tcp", 2181)})
+        | frozenset({("tcp", 9092), ("tcp", 4369)}),
+        "MQTT, RabbitMQ, ZooKeeper and Kafka carry messages and settings between servers. Many "
+        "are set up with no login or a default one, and anyone who gets in can read and change "
+        "what the servers behind them act on.",
+        FIREWALL_FIX,
+    ),
+    Exposure(
+        "Java RMI or AJP service exposed to the internet",
+        Status.MEDIUM,
+        frozenset({"java-rmi", "rmiregistry", "ajp13", "ajp12"}),
+        ("java rmi", "apache jserv"),
+        frozenset({("tcp", 1099), ("tcp", 1098), ("tcp", 8009)}),
+        "RMI and AJP are meant for other servers, not for clients. RMI is open to "
+        "deserialisation and JMX attacks, and AJP to file reads on unpatched Tomcat (Ghostcat, "
+        "CVE-2020-1938).",
+        FIREWALL_FIX,
+    ),
+    Exposure(
+        "iSCSI storage exposed to the internet",
+        Status.HIGH,
+        frozenset({"iscsi", "iscsi-target"}),
+        (),
+        frozenset({("tcp", 3260)}),
+        "iSCSI gives access to whole disks. Without CHAP anyone who can reach it can mount them, "
+        "and with it the traffic is still not encrypted.",
+        FIREWALL_FIX,
+    ),
+    Exposure(
+        "Printer service exposed to the internet",
+        Status.LOW,
+        frozenset({"jetdirect", "hp-pjl", "printer", "ipp"}),
+        ("cups",),
+        frozenset({("tcp", 9100), ("tcp", 515), ("tcp", 631), ("udp", 631)}),
+        "Anyone can print to the device, and printers often give away documents, address books "
+        "and stored credentials.",
+        FIREWALL_FIX,
+    ),
+    Exposure(
         "SNMP exposed to the internet",
         Status.LOW,
         frozenset({"snmp"}),
@@ -162,7 +210,9 @@ def exposure_for(port: Port) -> Exposure | None:
     for exposure in EXPOSURES:
         if any(word in product for word in exposure.products):
             return exposure
-    if name in GENERIC_NAMES and not product:
+    # method "table": nmap only looked the port number up and did not recognise the service.
+    guessed = name in GENERIC_NAMES or bool(service and service.method == "table")
+    if guessed and not product:
         for exposure in EXPOSURES:
             if port.key in exposure.ports:
                 return exposure
@@ -187,16 +237,17 @@ def exposure_findings(result: ScanResult) -> list[Finding]:
             if exposure is None:
                 continue
             label = port.service.label if port.service else "unknown"
+            # Named as every UDP check names it, or the same TCP port would hide it.
+            target = hp(host, port) + ("/udp" if port.protocol == "udp" else "")
             out.append(
                 finding(
                     "EXPOSE",
                     "external-exposure",
                     exposure.title,
                     exposure.level,
-                    [hp(host, port)],
+                    [target],
                     exposure.why,
-                    observed=f"{hp(host, port)}: {port.protocol.upper()} {port.portid} open, "
-                    f"{label}",
+                    observed=f"{target}: {port.protocol.upper()} {port.portid} open, " f"{label}",
                     fix=exposure.fix,
                     reproduce=[_repro(host, port)],
                 )
@@ -209,6 +260,7 @@ class Provider:
     name: str
     ptr: tuple[str, ...]  # reverse DNS suffixes
     banner: tuple[str, ...]  # words in service products or HTTP Server headers
+    cdn: bool = True  # serves sites for others from its own addresses
 
 
 PROVIDERS = [
@@ -225,7 +277,7 @@ PROVIDERS = [
     Provider("Sucuri", ("sucuri.net",), ("sucuri", "cloudproxy")),
     Provider("Google front end", ("1e100.net",), ("google frontend", "gfe")),
     Provider("Netlify", ("netlify.com", "netlify.app"), ("netlify",)),
-    Provider("WP Engine", ("wpengine.com",), ("wp engine",)),
+    Provider("WP Engine", ("wpengine.com",), ("wp engine",), cdn=False),
     Provider(
         "Shared hosting",
         (
@@ -239,6 +291,7 @@ PROVIDERS = [
             "hostinger.com",
         ),
         (),
+        cdn=False,
     ),
 ]
 
@@ -281,6 +334,12 @@ def provider_evidence(host: Host) -> tuple[Provider, str] | None:
     return None
 
 
+def is_cdn(host: Host) -> bool:
+    """Whether the address looks like a CDN's, as opposed to a hosting provider's."""
+    evidence = provider_evidence(host)
+    return bool(evidence and evidence[0].cdn)
+
+
 def provider_findings(result: ScanResult) -> list[Finding]:
     out = []
     for host in result.live_hosts():
@@ -308,5 +367,99 @@ def provider_findings(result: ScanResult) -> list[Finding]:
     return out
 
 
-def external_findings(result: ScanResult) -> list[Finding]:
-    return exposure_findings(result) + provider_findings(result)
+HOSTNAME = re.compile(r"^(\*\.)?([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$")
+SAN_NAME = re.compile(r"DNS:([^,\s]+)")
+LOCAL_SUFFIXES = (".local", ".localdomain", ".lan", ".internal", ".invalid", ".localhost")
+
+
+def certificate_names(port: Port) -> list[str]:
+    """The hostnames in a port's certificate: subject alternative names and common name."""
+    script = port.script("ssl-cert")
+    if not script:
+        return []
+    fields = cert_fields(script)
+    names = SAN_NAME.findall(fields.get("Subject Alternative Name", "") or script.output)
+    common = re.search(r"commonName=([^/]+)", fields.get("Subject", ""))
+    names += [common.group(1)] if common else []
+    cleaned = dict.fromkeys(name.strip().lower().rstrip(".") for name in names)
+    return [n for n in cleaned if HOSTNAME.match(n) and not n.endswith(LOCAL_SUFFIXES)]
+
+
+def _in_scope(name: str, scope: set[str]) -> bool:
+    if name in scope:
+        return True
+    # A wildcard only repeats a scope name it covers: *.example.com and www.example.com.
+    return name.startswith("*.") and any(s.partition(".")[2] == name[2:] for s in scope)
+
+
+def certificate_name_findings(result: ScanResult) -> list[Finding]:
+    """Hostnames in certificates that are not in the scope. Nothing is looked up or scanned."""
+    hosts = result.live_hosts()
+    scope = {name.lower().rstrip(".") for host in hosts for name in host.user_hostnames}
+    out: list[Finding] = []
+    for host in hosts:
+        if is_cdn(host):
+            continue  # a CDN's certificate lists its other customers
+        for port in sorted(host.ports, key=lambda p: p.portid):
+            if port.state != "open" or port.protocol != "tcp":
+                continue
+            names = [n for n in certificate_names(port) if not _in_scope(n, scope)]
+            if not names:
+                continue
+            shown = ", ".join(names[:MAX_CERT_NAMES])
+            if len(names) > MAX_CERT_NAMES:
+                shown += f" (+{len(names) - MAX_CERT_NAMES} more)"
+            target = hp(host, port)
+            out.append(
+                finding(
+                    "SCOPE",
+                    "certificate-names",
+                    "Certificate names not in the scope",
+                    Status.OBSERVATION,
+                    [target],
+                    "The certificate names hosts that are not in the scope. They were not "
+                    "scanned, and need the client's approval before they are.",
+                    observed=f"{target}: {shown}",
+                    reproduce=[f"nmap -Pn -sV --script ssl-cert -p {port.portid} {host.address}"],
+                    manual=["Ask the client whether these names should be added to the scope."],
+                )
+            )
+    return out
+
+
+def external_findings(result: ScanResult, kev: KevCatalogue | None = None) -> list[Finding]:
+    devices = edge_devices(result)
+    return (
+        exposure_findings(result)
+        + provider_findings(result)
+        + certificate_name_findings(result)
+        + edge_findings(devices)
+        + kev_findings(devices, kev)
+    )
+
+
+def ipv6_findings(ipv6: dict[str, list[str]], hostnames: dict[str, list[str]]) -> list[Finding]:
+    """Scope hostnames that also have an IPv6 address: PortGoblin scans IPv4 only."""
+    out = []
+    for address, names in hostnames.items():
+        for name in names:
+            if name not in ipv6:
+                continue
+            out.append(
+                finding(
+                    "SCOPE",
+                    "ipv6",
+                    "IPv6 address not scanned",
+                    Status.OBSERVATION,
+                    [address],
+                    "The hostname also has an IPv6 address, which PortGoblin does not scan. "
+                    "Firewall rules are often written for IPv4 only, so ports closed here can "
+                    "be open there.",
+                    observed=f"{address}: {name} is also {', '.join(ipv6[name])}",
+                    manual=[
+                        "If IPv6 is in scope, scan it from a machine with IPv6: "
+                        f"sudo nmap -6 -Pn -sS -sV -p- {ipv6[name][0]}"
+                    ],
+                )
+            )
+    return out

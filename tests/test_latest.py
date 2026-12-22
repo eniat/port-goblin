@@ -224,10 +224,12 @@ def test_endoflife_pre_release_is_skipped():
 # The data file
 
 
-def test_every_entry_has_exactly_one_kind_and_github_is_owner_repo():
+def test_every_entry_has_one_kind_or_only_a_download_and_github_is_owner_repo():
     raw = tomllib.loads((datafiles.BUNDLED / datafiles.LATEST_SOURCES).read_text())
     kinds = set(datafiles.KINDS)
     for key, entry in raw.items():
+        if set(entry) == {"download"}:
+            continue  # the latest still comes from endoflife.date
         assert len(kinds & set(entry)) == 1, key
         if "github" in entry:
             assert re.fullmatch(r"[\w.-]+/[\w.-]+", entry["github"]), key
@@ -247,6 +249,7 @@ def test_every_entry_has_exactly_one_kind_and_github_is_owner_repo():
         '["a:b"]\ngithub = "x/y"\ntag = "^1$"\nversion = "{1}"\n',
         '["a:b"]\nat_least = "1.0"\n',
         '["a:b"]\nnone = true\nlink = "x"\n',
+        '["a:b"]\nnote = "x"\n',
     ],
 )
 def test_bad_entries_are_refused(text):
@@ -260,7 +263,7 @@ def test_update_writes_only_a_valid_file(tmp_path, monkeypatch):
     good = '["a:b"]\nnone = true\nnote = "x"\n'
     assert update_latest_sources(5, fetch=lambda url: good).startswith("1 entries")
     assert datafiles.origin(datafiles.LATEST_SOURCES) == "updated"
-    assert datafiles.latest_sources() == {"a:b": {"none": True, "note": "x"}}
+    assert datafiles.latest_sources()["a:b"] == {"none": True, "note": "x"}
     with pytest.raises(ValueError):
         update_latest_sources(5, fetch=lambda url: '["a:b"]\n')
     assert datafiles.user_copy(datafiles.LATEST_SOURCES).read_text() == good

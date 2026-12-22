@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///usr/bin/../share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.94SVN scan initiated Tue Dec 22 12:52:37 2026 as: nmap -Pn -sV -sU -&#45;script dns-recursion,ntp-info,memcached-info -p 53,123,11211 -T3 -oX udpchecks.xml 127.0.0.21 -->
+<nmaprun scanner="nmap" args="nmap -Pn -sV -sU -&#45;script dns-recursion,ntp-info,memcached-info -p 53,123,11211 -T3 -oX udpchecks.xml 127.0.0.21" start="1797943957" startstr="Tue Dec 22 12:52:37 2026" version="7.94SVN" xmloutputversion="1.05">
+<scaninfo type="udp" protocol="udp" numservices="3" services="53,123,11211"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<host starttime="1797943957" endtime="1797943957"><status state="up" reason="user-set" reason_ttl="0"/>
+<address addr="127.0.0.21" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+<ports><port protocol="udp" portid="53"><state state="open" reason="udp-response" reason_ttl="64"/><service name="domain" product="ISC BIND" version="9.10.3-P4" extrainfo="Ubuntu Linux" ostype="Linux" method="probed" conf="10"><cpe>cpe:/a:isc:bind:9.10.3-p4</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service></port>
+<port protocol="udp" portid="123"><state state="open" reason="udp-response" reason_ttl="64"/><service name="ntp" product="NTP" version="v4.2.8p4@1.3265-o" extrainfo="unsynchronized" ostype="Linux/6.18.44-fc-v4990" method="probed" conf="10"/><script id="ntp-info" output="&#xa;  receive time stamp: 2026-12-22T12:52:46&#xa;  version: ntpd 4.2.8p4@1.3265-o Fri Apr  8 20:58:07 UTC 2016 (1)&#xa;  processor: x86_64&#xa;  system: Linux/6.18.44-fc-v4990&#xa;  leap: 3&#xa;  stratum: 16&#xa;  precision: -24&#xa;  rootdelay: 0.000&#xa;  rootdisp: 1.050&#xa;  refid: INIT&#xa;  reftime: 0x00000000.00000000&#xa;  clock: 0xeed4f115.9289071f&#xa;  peer: 0&#xa;  tc: 3&#xa;  mintc: 3&#xa;  offset: 0.000000&#xa;  frequency: 0.000&#xa;  sys_jitter: 0.000000&#xa;  clk_jitter: 0.000&#xa;  clk_wander: 0.000&#xd;&#xa;"><elem key="receive time stamp">2026-12-22T12:52:46</elem>
+<elem key="version">ntpd 4.2.8p4@1.3265-o Fri Apr  8 20:58:07 UTC 2016 (1)</elem>
+<elem key="processor">x86_64</elem>
+<elem key="system">Linux/6.18.44-fc-v4990</elem>
+<elem key="leap">3</elem>
+<elem key="stratum">16</elem>
+<elem key="precision">-24</elem>
+<elem key="rootdelay">0.000</elem>
+<elem key="rootdisp">1.050</elem>
+<elem key="refid">INIT</elem>
+<elem key="reftime">0x00000000.00000000</elem>
+<elem key="clock">0xeed4f115.9289071f</elem>
+<elem key="peer">0</elem>
+<elem key="tc">3</elem>
+<elem key="mintc">3</elem>
+<elem key="offset">0.000000</elem>
+<elem key="frequency">0.000</elem>
+<elem key="sys_jitter">0.000000</elem>
+<elem key="clk_jitter">0.000</elem>
+<elem key="clk_wander">0.000&#xd;&#xa;</elem>
+</script></port>
+<port protocol="udp" portid="11211"><state state="open" reason="udp-response" reason_ttl="64"/><service name="memcached" product="Memcached" version="1.4.25" extrainfo="Ubuntu" ostype="Linux" method="probed" conf="10"><cpe>cpe:/a:memcached:memcached:1.4.25</cpe><cpe>cpe:/o:linux:linux_kernel</cpe></service><script id="memcached-info" output="&#xa;  Process ID: 13978&#xa;  Uptime: 72 seconds&#xa;  Server time: 2026-12-22T12:52:36&#xa;  Architecture: 64 bit&#xa;  Used CPU (user): 0.000000&#xa;  Used CPU (system): 0.005735&#xa;  Current connections: 4&#xa;  Total connections: 7&#xa;  Maximum connections: 1024&#xa;  TCP Port: 11211&#xa;  UDP Port: 11211&#xa;  Authentication: no"><elem key="Process ID">13978</elem>
+<elem key="Uptime">72 seconds</elem>
+<elem key="Server time">2026-12-22T12:52:36</elem>
+<elem key="Architecture">64 bit</elem>
+<elem key="Used CPU (user)">0.000000</elem>
+<elem key="Used CPU (system)">0.005735</elem>
+<elem key="Current connections">4</elem>
+<elem key="Total connections">7</elem>
+<elem key="Maximum connections">1024</elem>
+<elem key="TCP Port">11211</elem>
+<elem key="UDP Port">11211</elem>
+<elem key="Authentication">no</elem>
+</script></port>
+</ports>
+<times srtt="148" rttvar="2826" to="100000"/>
+</host>
+<runstats><finished time="1797943957" timestr="Tue Dec 22 12:52:37 2026" summary="Nmap done at Tue Dec 22 12:52:37 2026; 1 IP address (1 host up) scanned in 0.28 seconds" elapsed="0.28" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>

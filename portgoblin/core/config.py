@@ -55,6 +55,13 @@ class NseConfig(StrictModel):
             "ipmi-cipher-zero",
             "ssl-cert",
             "ssl-enum-ciphers",
+            "smtp-commands",
+            "imap-capabilities",
+            "pop3-capabilities",
+            "dns-recursion",
+            "ntp-info",
+            "ike-version",
+            "memcached-info",
         ]
     )
     confirmed_non_safe: list[str] = Field(default_factory=lambda: ["ssl-enum-ciphers"])
