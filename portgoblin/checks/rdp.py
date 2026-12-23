@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from portgoblin.checks.base import ScriptCheck, ScriptResults, finding, hp, nmap_repro, nsedoc
+from portgoblin.checks.collected import ntlm_finding
 from portgoblin.core.models import Finding, Host, Port, Status
 
 LAYER = re.compile(
@@ -86,18 +87,9 @@ class RdpNla(ScriptCheck):
         return out
 
 
-INFO_KEYS = (
-    "Target_Name",
-    "NetBIOS_Domain_Name",
-    "DNS_Domain_Name",
-    "DNS_Computer_Name",
-    "Product_Version",
-)
-
-
 class RdpNtlmInfo(ScriptCheck):
     check_id = "rdp-ntlm-info"
-    prefix = "RDP"
+    prefix = "NTLM"  # one finding with the other services that answer with NTLM
     name = "RDP NTLM information"
     scripts = ("rdp-ntlm-info",)
 
@@ -105,30 +97,8 @@ class RdpNtlmInfo(ScriptCheck):
         return _rdp(port)
 
     def evaluate(self, host: Host, ports: list[Port], results: ScriptResults) -> list[Finding]:
-        out = []
+        found = []
         for port in ports:
-            output = results.port_output(port, "rdp-ntlm-info")
-            if not output:
-                continue
-            values = {}
-            for line in output.splitlines():
-                key, _, value = line.strip().partition(":")
-                if key in INFO_KEYS and value.strip():
-                    values[key] = value.strip()
-            if not values:
-                continue
-            target = hp(host, port)
-            out.append(
-                finding(
-                    "RDP",
-                    self.check_id,
-                    "RDP discloses host and domain names",
-                    Status.INFO,
-                    [target],
-                    "The NTLM challenge gives domain, host name and Windows build to anyone "
-                    "who connects. Useful for mapping the domain.",
-                    observed=f"{target}: " + ", ".join(f"{k}={v}" for k, v in values.items()),
-                    reproduce=[nmap_repro(host, [port], self.scripts)],
-                )
-            )
-        return out
+            output = results.port_output(port, "rdp-ntlm-info") or ""
+            found.append(ntlm_finding(host, port, "rdp-ntlm-info", "RDP", output))
+        return [f for f in found if f]

@@ -1,8 +1,8 @@
 {
   "tool": "PortGoblin",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "schema": 1,
-  "generated": "2026-12-22T13:31:52+00:00",
+  "generated": "2026-12-22T15:33:54+00:00",
   "levels": [
     "critical",
     "high",
@@ -107,11 +107,11 @@
           "module": "EOL",
           "findings": [
             {
-              "finding_id": "EOL-004",
-              "title": "End-of-life software: nginx 1.24 ended 2024-04-23",
+              "finding_id": "EOL-001",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.2:443",
-              "observed": "nginx 1.24.0\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "nginx 1.24.0: nginx 1.24 ended 2024-04-23\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later: https://nginx.org/en/download.html\nOr confirm the vendor or distro still supports this build.",
@@ -127,6 +127,10 @@
               "check": "end-of-life/end-of-life-software",
               "prefix": "EOL",
               "hosts": [
+                "127.0.0.21:11211",
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
                 "127.0.0.2:443",
                 "127.0.0.3:443",
                 "127.0.0.4:8443"
@@ -238,8 +242,8 @@
               "affected_url": "127.0.0.2:22",
               "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc\n2. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1",
               "expected": null,
-              "why_it_matters": "1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\n2. Key exchange using SHA-1 is deprecated (RFC 9142).",
-              "remediation": "1. Remove them from Ciphers in sshd_config, then restart sshd.\n2. Remove them from KexAlgorithms in sshd_config, then restart sshd.",
+              "why_it_matters": "SSH CBC mode ciphers offered: CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\nSSH SHA-1 key exchange offered: Key exchange using SHA-1 is deprecated (RFC 9142).",
+              "remediation": "SSH CBC mode ciphers offered: Remove them from Ciphers in sshd_config, then restart sshd.\nSSH SHA-1 key exchange offered: Remove them from KexAlgorithms in sshd_config, then restart sshd.",
               "reproduce": [
                 "nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.2",
                 "ssh -vv 127.0.0.2 -p 22  (shows offers)"
@@ -271,10 +275,10 @@
           "findings": [
             {
               "finding_id": "TLS-001",
-              "title": "Anonymous key exchange cipher suites offered",
+              "title": "Weak TLS cipher suites offered",
               "status": "high",
               "affected_url": "127.0.0.2:443",
-              "observed": "TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key exchange, score capped at F)",
+              "observed": "1. HIGH Anonymous key exchange cipher suites offered: TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key exchange, score capped at F)",
               "expected": null,
               "why_it_matters": "Anonymous suites do not authenticate the server, so anyone on the path can intercept.\nRating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
@@ -285,12 +289,18 @@
               "references": [
                 "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
               ],
-              "check": "tls/anonymous-key-exchange-cipher-suites-offered",
+              "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
                 "127.0.0.2:443",
                 "127.0.0.3:443",
-                "127.0.0.4:8443"
+                "127.0.0.4:8443",
+                "127.0.0.21:25",
+                "127.0.0.21:110",
+                "127.0.0.21:143",
+                "127.0.0.21:443",
+                "127.0.0.21:993",
+                "127.0.0.21:995"
               ],
               "port": 443,
               "protocol": "tcp",
@@ -299,13 +309,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.2:443",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.2"
@@ -335,7 +345,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.2:443",
@@ -381,7 +391,8 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 8.1 (v3.1) for CVE-2026-123158, CISA KEV, raised here as HIGH.",
               "remediation": "OpenSSH: install Ubuntu's current package first, else upgrade to 10.6p2 or later: https://www.openssh.com/portable.html\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 22 127.0.0.2"
+                "nmap -Pn -sV -p 22 127.0.0.2",
+                "searchsploit --cve CVE-2026-123158"
               ],
               "manual_steps": [
                 "Confirm the exact version and patch level on the host (package manager or vendor build): distros often backport fixes without changing the version string."
@@ -663,7 +674,8 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 7.5 (v3.1) for CVE-2023-44487, CISA KEV, raised here as HIGH.",
               "remediation": "nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later: https://nginx.org/en/download.html\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 443 127.0.0.2"
+                "nmap -Pn -sV -p 443 127.0.0.2",
+                "searchsploit --cve CVE-2023-44487"
               ],
               "manual_steps": [
                 "Confirm the exact version and patch level on the host (package manager or vendor build): distros often backport fixes without changing the version string."
@@ -865,16 +877,16 @@
           "module": "EOL",
           "findings": [
             {
-              "finding_id": "EOL-004",
-              "title": "End-of-life software: nginx 1.24 ended 2024-04-23",
+              "finding_id": "EOL-001",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.3:443",
-              "observed": "nginx 1.24.0\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "nginx 1.24.0: nginx 1.24 ended 2024-04-23\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later: https://nginx.org/en/download.html\nOr confirm the vendor or distro still supports this build.",
               "reproduce": [
-                "nmap -Pn -sV -p 443 127.0.0.2"
+                "nmap -Pn -sV -p 443 127.0.0.3"
               ],
               "manual_steps": [
                 "Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before reporting it as unsupported."
@@ -885,6 +897,10 @@
               "check": "end-of-life/end-of-life-software",
               "prefix": "EOL",
               "hosts": [
+                "127.0.0.21:11211",
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
                 "127.0.0.2:443",
                 "127.0.0.3:443",
                 "127.0.0.4:8443"
@@ -996,8 +1012,8 @@
               "affected_url": "127.0.0.3:22",
               "observed": "1. LOW SSH CBC mode ciphers offered: aes128-cbc\n2. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1",
               "expected": null,
-              "why_it_matters": "1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\n2. Key exchange using SHA-1 is deprecated (RFC 9142).",
-              "remediation": "1. Remove them from Ciphers in sshd_config, then restart sshd.\n2. Remove them from KexAlgorithms in sshd_config, then restart sshd.",
+              "why_it_matters": "SSH CBC mode ciphers offered: CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\nSSH SHA-1 key exchange offered: Key exchange using SHA-1 is deprecated (RFC 9142).",
+              "remediation": "SSH CBC mode ciphers offered: Remove them from Ciphers in sshd_config, then restart sshd.\nSSH SHA-1 key exchange offered: Remove them from KexAlgorithms in sshd_config, then restart sshd.",
               "reproduce": [
                 "nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.3",
                 "ssh -vv 127.0.0.3 -p 22  (shows offers)"
@@ -1029,10 +1045,10 @@
           "findings": [
             {
               "finding_id": "TLS-001",
-              "title": "Anonymous key exchange cipher suites offered",
+              "title": "Weak TLS cipher suites offered",
               "status": "high",
               "affected_url": "127.0.0.3:443",
-              "observed": "TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key exchange, score capped at F)",
+              "observed": "1. HIGH Anonymous key exchange cipher suites offered: TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key exchange, score capped at F)",
               "expected": null,
               "why_it_matters": "Anonymous suites do not authenticate the server, so anyone on the path can intercept.\nRating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
@@ -1043,12 +1059,18 @@
               "references": [
                 "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
               ],
-              "check": "tls/anonymous-key-exchange-cipher-suites-offered",
+              "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
                 "127.0.0.2:443",
                 "127.0.0.3:443",
-                "127.0.0.4:8443"
+                "127.0.0.4:8443",
+                "127.0.0.21:25",
+                "127.0.0.21:110",
+                "127.0.0.21:143",
+                "127.0.0.21:443",
+                "127.0.0.21:993",
+                "127.0.0.21:995"
               ],
               "port": 443,
               "protocol": "tcp",
@@ -1057,13 +1079,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.3:443",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.3"
@@ -1093,7 +1115,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.3:443",
@@ -1139,7 +1161,7 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 8.1 (v3.1) for CVE-2026-123158, CISA KEV, raised here as HIGH.",
               "remediation": "OpenSSH: install Ubuntu's current package first, else upgrade to 10.6p2 or later: https://www.openssh.com/portable.html\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 22 127.0.0.2",
+                "nmap -Pn -sV -p 22 127.0.0.3",
                 "searchsploit --cve CVE-2026-123158"
               ],
               "manual_steps": [
@@ -1422,7 +1444,7 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 7.5 (v3.1) for CVE-2023-44487, CISA KEV, raised here as HIGH.",
               "remediation": "nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later: https://nginx.org/en/download.html\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 443 127.0.0.2",
+                "nmap -Pn -sV -p 443 127.0.0.3",
                 "searchsploit --cve CVE-2023-44487"
               ],
               "manual_steps": [
@@ -1555,7 +1577,7 @@
       "counts": {
         "critical": 1,
         "high": 3,
-        "medium": 5,
+        "medium": 4,
         "low": 1,
         "info": 1,
         "not_assessed": 1
@@ -1655,11 +1677,11 @@
           "module": "EOL",
           "findings": [
             {
-              "finding_id": "EOL-002",
-              "title": "End-of-life software: Redis 7.0 ended 2024-07-29",
+              "finding_id": "EOL-001",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.4:6379",
-              "observed": "Redis key-value store 7.0.15\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "Redis key-value store 7.0.15: Redis 7.0 ended 2024-07-29\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "Redis key-value store: upgrade to 8.12.2 or later: https://redis.io/downloads/\nOr confirm the vendor or distro still supports this build.",
@@ -1675,7 +1697,13 @@
               "check": "end-of-life/end-of-life-software",
               "prefix": "EOL",
               "hosts": [
-                "127.0.0.4:6379"
+                "127.0.0.21:11211",
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
               ],
               "port": 6379,
               "protocol": "tcp",
@@ -1765,16 +1793,16 @@
               "markdown": "| Host | Software | Installed version | Latest version | CVEs |\n| --- | --- | --- | --- | --- |\n| 127.0.0.4:6379/tcp | Redis key-value store | 7.0.15 | Unsupported (latest 8.12.2) | CVE-2025-49844, CVE-2025-27151, CVE-2025-46817, CVE-2025-21605, CVE-2025-48367, CVE-2025-46818, CVE-2025-46819, CVE-2026-23631, CVE-2024-31227, CVE-2024-51741 |"
             },
             {
-              "finding_id": "EOL-004",
-              "title": "End-of-life software: nginx 1.24 ended 2024-04-23",
+              "finding_id": "EOL-001",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.4:8443",
-              "observed": "nginx 1.24.0\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "nginx 1.24.0: nginx 1.24 ended 2024-04-23\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later: https://nginx.org/en/download.html\nOr confirm the vendor or distro still supports this build.",
               "reproduce": [
-                "nmap -Pn -sV -p 443 127.0.0.2"
+                "nmap -Pn -sV -p 8443 127.0.0.4"
               ],
               "manual_steps": [
                 "Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before reporting it as unsupported."
@@ -1785,6 +1813,10 @@
               "check": "end-of-life/end-of-life-software",
               "prefix": "EOL",
               "hosts": [
+                "127.0.0.21:11211",
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
                 "127.0.0.2:443",
                 "127.0.0.3:443",
                 "127.0.0.4:8443"
@@ -1953,8 +1985,8 @@
               "affected_url": "127.0.0.4:22",
               "observed": "1. MEDIUM SSH 1024-bit group key exchange offered: diffie-hellman-group1-sha1\n2. LOW SSH 64-bit block ciphers offered: 3des-cbc\n3. LOW SSH CBC mode ciphers offered: aes128-cbc\n4. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1\n5. LOW SSH MD5 MACs offered: hmac-md5",
               "expected": null,
-              "why_it_matters": "1. A 1024-bit Diffie-Hellman group with SHA-1 is below current minimums (RFC 9142).\n2. 64-bit block ciphers weaken over long sessions (birthday attacks such as SWEET32).\n3. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\n4. Key exchange using SHA-1 is deprecated (RFC 9142).\n5. MD5 is a broken hash and should not protect session integrity.",
-              "remediation": "1. Remove them from KexAlgorithms in sshd_config, then restart sshd.\n2. Remove them from Ciphers in sshd_config, then restart sshd.\n3. Remove them from Ciphers in sshd_config, then restart sshd.\n4. Remove them from KexAlgorithms in sshd_config, then restart sshd.\n5. Remove them from MACs in sshd_config, then restart sshd.",
+              "why_it_matters": "SSH 1024-bit group key exchange offered: A 1024-bit Diffie-Hellman group with SHA-1 is below current minimums (RFC 9142).\nSSH 64-bit block ciphers offered: 64-bit block ciphers weaken over long sessions (birthday attacks such as SWEET32).\nSSH CBC mode ciphers offered: CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.\nSSH SHA-1 key exchange offered: Key exchange using SHA-1 is deprecated (RFC 9142).\nSSH MD5 MACs offered: MD5 is a broken hash and should not protect session integrity.",
+              "remediation": "SSH 1024-bit group key exchange offered, SSH SHA-1 key exchange offered: Remove them from KexAlgorithms in sshd_config, then restart sshd.\nSSH 64-bit block ciphers offered, SSH CBC mode ciphers offered: Remove them from Ciphers in sshd_config, then restart sshd.\nSSH MD5 MACs offered: Remove them from MACs in sshd_config, then restart sshd.",
               "reproduce": [
                 "nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.4",
                 "ssh -vv 127.0.0.4 -p 22  (shows offers)"
@@ -1986,10 +2018,10 @@
           "findings": [
             {
               "finding_id": "TLS-001",
-              "title": "Anonymous key exchange cipher suites offered",
+              "title": "Weak TLS cipher suites offered",
               "status": "high",
               "affected_url": "127.0.0.4:8443",
-              "observed": "TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA (nmap: Anonymous key exchange, score capped at F)",
+              "observed": "1. HIGH Anonymous key exchange cipher suites offered: TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA (nmap: Anonymous key exchange, score capped at F)",
               "expected": null,
               "why_it_matters": "Anonymous suites do not authenticate the server, so anyone on the path can intercept.\nRating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
@@ -2000,12 +2032,18 @@
               "references": [
                 "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
               ],
-              "check": "tls/anonymous-key-exchange-cipher-suites-offered",
+              "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
                 "127.0.0.2:443",
                 "127.0.0.3:443",
-                "127.0.0.4:8443"
+                "127.0.0.4:8443",
+                "127.0.0.21:25",
+                "127.0.0.21:110",
+                "127.0.0.21:143",
+                "127.0.0.21:443",
+                "127.0.0.21:993",
+                "127.0.0.21:995"
               ],
               "port": 8443,
               "protocol": "tcp",
@@ -2014,7 +2052,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.4:8443",
@@ -2060,7 +2098,7 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 8.1 (v3.1) for CVE-2026-123158, CISA KEV, raised here as HIGH.",
               "remediation": "OpenSSH: install Ubuntu's current package first, else upgrade to 10.6p2 or later: https://www.openssh.com/portable.html\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 22 127.0.0.2",
+                "nmap -Pn -sV -p 22 127.0.0.4",
                 "searchsploit --cve CVE-2026-123158"
               ],
               "manual_steps": [
@@ -2343,7 +2381,7 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 7.5 (v3.1) for CVE-2023-44487, CISA KEV, raised here as HIGH.",
               "remediation": "nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later: https://nginx.org/en/download.html\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 443 127.0.0.2",
+                "nmap -Pn -sV -p 8443 127.0.0.4",
                 "searchsploit --cve CVE-2023-44487"
               ],
               "manual_steps": [
@@ -2487,9 +2525,9 @@
       "skipped_reason": null,
       "counts": {
         "critical": 2,
+        "medium": 10,
         "high": 3,
-        "medium": 13,
-        "low": 3,
+        "low": 2,
         "info": 2,
         "manual_check": 3,
         "observation": 1,
@@ -2730,6 +2768,7 @@
               "why_it_matters": "The server looks up any name for anyone. Open resolvers are used to amplify denial of service attacks and are easier to poison.",
               "remediation": "Allow recursion only for the client's own networks (BIND: allow-recursion), or turn it off on an authoritative server.",
               "reproduce": [
+                "sudo nmap -Pn -sV -sU --script dns-recursion -p 53 127.0.0.21",
                 "dig @127.0.0.21 example.com A +recurse"
               ],
               "manual_steps": [],
@@ -2782,10 +2821,10 @@
           "findings": [
             {
               "finding_id": "EOL-001",
-              "title": "End-of-life software: Memcached 1.4 ended 2017-07-21",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.21:11211",
-              "observed": "Memcached 1.4.25\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "Memcached 1.4.25: Memcached 1.4 ended 2017-07-21\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "Memcached: install Ubuntu's current package first, else upgrade to 1.6.47 or later: https://github.com/memcached/memcached/wiki/ReleaseNotes1647\nOr confirm the vendor or distro still supports this build.",
@@ -2802,7 +2841,12 @@
               "prefix": "EOL",
               "hosts": [
                 "127.0.0.21:11211",
-                "127.0.0.21:11211/udp"
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
               ],
               "port": 11211,
               "protocol": "tcp",
@@ -2893,15 +2937,15 @@
             },
             {
               "finding_id": "EOL-001",
-              "title": "End-of-life software: Memcached 1.4 ended 2017-07-21",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.21:11211/udp",
-              "observed": "Memcached 1.4.25\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "Memcached 1.4.25: Memcached 1.4 ended 2017-07-21\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "Memcached: install Ubuntu's current package first, else upgrade to 1.6.47 or later: https://github.com/memcached/memcached/wiki/ReleaseNotes1647\nOr confirm the vendor or distro still supports this build.",
               "reproduce": [
-                "nmap -Pn -sV -p 11211 127.0.0.21"
+                "nmap -Pn -sV -sU -p 11211 127.0.0.21"
               ],
               "manual_steps": [
                 "Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before reporting it as unsupported."
@@ -2913,7 +2957,12 @@
               "prefix": "EOL",
               "hosts": [
                 "127.0.0.21:11211",
-                "127.0.0.21:11211/udp"
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
               ],
               "port": 11211,
               "protocol": "udp",
@@ -3003,11 +3052,11 @@
               "markdown": "| Host | Software | Installed version | Latest version | CVEs |\n| --- | --- | --- | --- | --- |\n| 127.0.0.21:11211/tcp | Memcached | 1.4.25 | Unsupported (latest 1.6.47) | CVE-2016-8704, CVE-2016-8705, CVE-2023-46853, CVE-2016-8706, CVE-2026-47783, CVE-2026-47784, CVE-2017-9951, CVE-2018-1000127, CVE-2019-11596, CVE-2023-46852 |\n| 127.0.0.21:11211/udp | Memcached | 1.4.25 | Unsupported (latest 1.6.47) | CVE-2016-8704, CVE-2016-8705, CVE-2023-46853, CVE-2016-8706, CVE-2026-47783, CVE-2026-47784, CVE-2017-9951, CVE-2018-1000127, CVE-2019-11596, CVE-2023-46852 |"
             },
             {
-              "finding_id": "EOL-003",
-              "title": "End-of-life software: Samba 4.3 ended 2017-03-07",
+              "finding_id": "EOL-001",
+              "title": "End-of-life software",
               "status": "medium",
               "affected_url": "127.0.0.21:445",
-              "observed": "Samba smbd 4.3.11-Ubuntu\n  (version-based, unconfirmed, distro backports possible)",
+              "observed": "Samba smbd 4.3.11-Ubuntu: Samba 4.3 ended 2017-03-07\n  (version-based, unconfirmed, distro backports possible)",
               "expected": null,
               "why_it_matters": "Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended support. The release is worked out from the version nmap reported, so confirm it on the host.",
               "remediation": "Samba smbd: install Ubuntu's current package first, else upgrade to 4.25.4 or later: https://www.samba.org/samba/download/\nOr confirm the vendor or distro still supports this build.",
@@ -3023,7 +3072,13 @@
               "check": "end-of-life/end-of-life-software",
               "prefix": "EOL",
               "hosts": [
-                "127.0.0.21:445"
+                "127.0.0.21:11211",
+                "127.0.0.21:11211/udp",
+                "127.0.0.4:6379",
+                "127.0.0.21:445",
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443"
               ],
               "port": 445,
               "protocol": "tcp",
@@ -4227,44 +4282,20 @@
             },
             {
               "finding_id": "SMB-003",
-              "title": "SMB null session share listing",
+              "title": "SMB shares listed without a password",
               "status": "medium",
               "affected_url": "127.0.0.21:445",
-              "observed": "public, IPC$",
+              "observed": "null session: public, IPC$\nguest session: public, IPC$",
               "expected": null,
-              "why_it_matters": "A null session can list shares without a password, which helps an attacker map the host and find readable data.",
+              "why_it_matters": "Anyone can list the shares without a password, which helps an attacker map the host and find readable data.",
               "remediation": "Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict anonymous = 2, map to guest = never).",
               "reproduce": [
-                "smbclient -N -L //127.0.0.21 -g"
-              ],
-              "manual_steps": [],
-              "references": [],
-              "check": "smb-null-guest/smb-null-session-share-listing",
-              "prefix": "SMB",
-              "hosts": [
-                "127.0.0.21:445"
-              ],
-              "port": 445,
-              "protocol": "tcp",
-              "service": "Samba smbd 4.3.11-Ubuntu",
-              "cves": [],
-              "markdown": null
-            },
-            {
-              "finding_id": "SMB-004",
-              "title": "SMB guest session share listing",
-              "status": "medium",
-              "affected_url": "127.0.0.21:445",
-              "observed": "public, IPC$",
-              "expected": null,
-              "why_it_matters": "A guest session can list shares without a password, which helps an attacker map the host and find readable data.",
-              "remediation": "Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict anonymous = 2, map to guest = never).",
-              "reproduce": [
+                "smbclient -N -L //127.0.0.21 -g",
                 "smbclient -L //127.0.0.21 -U guest% -g"
               ],
               "manual_steps": [],
               "references": [],
-              "check": "smb-null-guest/smb-guest-session-share-listing",
+              "check": "smb-null-guest/smb-shares-listed-without-a-password",
               "prefix": "SMB",
               "hosts": [
                 "127.0.0.21:445"
@@ -4282,13 +4313,13 @@
           "module": "TLS",
           "findings": [
             {
-              "finding_id": "TLS-002",
+              "finding_id": "TLS-001",
               "title": "Weak TLS cipher suites offered",
               "status": "medium",
               "affected_url": "127.0.0.21:110",
               "observed": "1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)\n2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)\n3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)\n4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower strength than certificate key",
               "expected": null,
-              "why_it_matters": "1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\n2. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\n3. MD5 is a broken hash and should not protect message integrity.\n4. The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
+              "why_it_matters": "64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nRC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\nCipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message integrity.\nKey exchange weaker than the certificate offered: The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 110 127.0.0.21"
@@ -4300,9 +4331,13 @@
               "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443",
                 "127.0.0.21:25",
                 "127.0.0.21:110",
                 "127.0.0.21:143",
+                "127.0.0.21:443",
                 "127.0.0.21:993",
                 "127.0.0.21:995"
               ],
@@ -4313,13 +4348,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-002",
+              "finding_id": "TLS-001",
               "title": "Weak TLS cipher suites offered",
               "status": "medium",
               "affected_url": "127.0.0.21:143",
               "observed": "1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)\n2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)\n3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)\n4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower strength than certificate key",
               "expected": null,
-              "why_it_matters": "1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\n2. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\n3. MD5 is a broken hash and should not protect message integrity.\n4. The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
+              "why_it_matters": "64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nRC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\nCipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message integrity.\nKey exchange weaker than the certificate offered: The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 143 127.0.0.21"
@@ -4331,9 +4366,13 @@
               "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443",
                 "127.0.0.21:25",
                 "127.0.0.21:110",
                 "127.0.0.21:143",
+                "127.0.0.21:443",
                 "127.0.0.21:993",
                 "127.0.0.21:995"
               ],
@@ -4344,13 +4383,48 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-002",
+              "finding_id": "TLS-001",
+              "title": "Weak TLS cipher suites offered",
+              "status": "medium",
+              "affected_url": "127.0.0.21:443",
+              "observed": "1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)",
+              "expected": null,
+              "why_it_matters": "64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nRating: nmap ssl-enum-ciphers least strength F, raised here as MEDIUM.",
+              "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
+              "reproduce": [
+                "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21"
+              ],
+              "manual_steps": [],
+              "references": [
+                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
+              ],
+              "check": "tls/weak-tls-cipher-suites-offered",
+              "prefix": "TLS",
+              "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443",
+                "127.0.0.21:25",
+                "127.0.0.21:110",
+                "127.0.0.21:143",
+                "127.0.0.21:443",
+                "127.0.0.21:993",
+                "127.0.0.21:995"
+              ],
+              "port": 443,
+              "protocol": "tcp",
+              "service": "Apache/2.4.18 (Ubuntu)",
+              "cves": [],
+              "markdown": null
+            },
+            {
+              "finding_id": "TLS-001",
               "title": "Weak TLS cipher suites offered",
               "status": "medium",
               "affected_url": "127.0.0.21:993",
               "observed": "1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)\n2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)\n3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)\n4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower strength than certificate key",
               "expected": null,
-              "why_it_matters": "1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\n2. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\n3. MD5 is a broken hash and should not protect message integrity.\n4. The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
+              "why_it_matters": "64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nRC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\nCipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message integrity.\nKey exchange weaker than the certificate offered: The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 993 127.0.0.21"
@@ -4362,9 +4436,13 @@
               "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443",
                 "127.0.0.21:25",
                 "127.0.0.21:110",
                 "127.0.0.21:143",
+                "127.0.0.21:443",
                 "127.0.0.21:993",
                 "127.0.0.21:995"
               ],
@@ -4375,13 +4453,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-002",
+              "finding_id": "TLS-001",
               "title": "Weak TLS cipher suites offered",
               "status": "medium",
               "affected_url": "127.0.0.21:995",
               "observed": "1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)\n2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)\n3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)\n4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower strength than certificate key",
               "expected": null,
-              "why_it_matters": "1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\n2. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\n3. MD5 is a broken hash and should not protect message integrity.\n4. The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
+              "why_it_matters": "64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nRC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\nCipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message integrity.\nKey exchange weaker than the certificate offered: The key exchange is weaker than the certificate key, so it sets the real strength.\nRating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995 127.0.0.21"
@@ -4393,9 +4471,13 @@
               "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443",
                 "127.0.0.21:25",
                 "127.0.0.21:110",
                 "127.0.0.21:143",
+                "127.0.0.21:443",
                 "127.0.0.21:993",
                 "127.0.0.21:995"
               ],
@@ -4406,40 +4488,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-003",
-              "title": "64-bit block cipher suites offered",
-              "status": "medium",
-              "affected_url": "127.0.0.21:443",
-              "observed": "TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)",
-              "expected": null,
-              "why_it_matters": "64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nRating: nmap ssl-enum-ciphers least strength F, raised here as MEDIUM.",
-              "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
-              "reproduce": [
-                "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21"
-              ],
-              "manual_steps": [],
-              "references": [
-                "https://nmap.org/nsedoc/scripts/ssl-enum-ciphers.html"
-              ],
-              "check": "tls/64-bit-block-cipher-suites-offered",
-              "prefix": "TLS",
-              "hosts": [
-                "127.0.0.21:443"
-              ],
-              "port": 443,
-              "protocol": "tcp",
-              "service": "Apache/2.4.18 (Ubuntu)",
-              "cves": [],
-              "markdown": null
-            },
-            {
-              "finding_id": "TLS-004",
+              "finding_id": "TLS-002",
               "title": "Weak TLS certificate key or signature",
               "status": "medium",
               "affected_url": "127.0.0.21:443",
               "observed": "1. MEDIUM TLS certificate key under 2048 bits: RSA 1024-bit key\n2. MEDIUM TLS certificate signed with SHA-1: signature sha1WithRSAEncryption",
               "expected": null,
-              "why_it_matters": "1. Keys under 2048 bits are below current minimums and may be factorable.\n2. SHA-1 signatures can be forged with collision attacks.",
+              "why_it_matters": "TLS certificate key under 2048 bits: Keys under 2048 bits are below current minimums and may be factorable.\nTLS certificate signed with SHA-1: SHA-1 signatures can be forged with collision attacks.",
               "remediation": "Reissue the certificate with an RSA key of 2048 bits or more (or ECDSA) and a SHA-256 signature.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21"
@@ -4458,13 +4513,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-002",
+              "finding_id": "TLS-001",
               "title": "Weak TLS cipher suites offered",
               "status": "low",
               "affected_url": "127.0.0.21:25",
               "observed": "1. LOW 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_DH_anon_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)\n2. LOW Anonymous key exchange cipher suites offered: TLS_DH_anon_WITH_3DES_EDE_CBC_SHA, TLS_DH_anon_WITH_AES_128_CBC_SHA, TLS_DH_anon_WITH_AES_256_CBC_SHA, TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA, TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA (+10 more) (nmap: Anonymous key exchange, score capped at F)\n3. LOW RC4 cipher suites offered: TLS_DH_anon_WITH_RC4_128_MD5, TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_ECDH_anon_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)\n4. LOW Cipher suites with MD5 integrity offered: TLS_DH_anon_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)",
               "expected": null,
-              "why_it_matters": "1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\n2. Anonymous suites do not authenticate the server, so anyone on the path can intercept.\n3. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\n4. MD5 is a broken hash and should not protect message integrity.\nRating: nmap ssl-enum-ciphers least strength F, raised here as LOW.\nLOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak TLS delivers the mail with no encryption at all.",
+              "why_it_matters": "64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.\nAnonymous key exchange cipher suites offered: Anonymous suites do not authenticate the server, so anyone on the path can intercept.\nRC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).\nCipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message integrity.\nRating: nmap ssl-enum-ciphers least strength F, raised here as LOW.\nLOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak TLS delivers the mail with no encryption at all.",
               "remediation": "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the server's TLS configuration.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 25 127.0.0.21"
@@ -4476,9 +4531,13 @@
               "check": "tls/weak-tls-cipher-suites-offered",
               "prefix": "TLS",
               "hosts": [
+                "127.0.0.2:443",
+                "127.0.0.3:443",
+                "127.0.0.4:8443",
                 "127.0.0.21:25",
                 "127.0.0.21:110",
                 "127.0.0.21:143",
+                "127.0.0.21:443",
                 "127.0.0.21:993",
                 "127.0.0.21:995"
               ],
@@ -4489,13 +4548,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.21:110",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 110 127.0.0.21"
@@ -4525,13 +4584,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.21:143",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 143 127.0.0.21"
@@ -4561,13 +4620,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.21:25",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).\nLOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak TLS delivers the mail with no encryption at all.",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).\nLOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak TLS delivers the mail with no encryption at all.",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 25 127.0.0.21"
@@ -4597,13 +4656,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.21:443",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21"
@@ -4633,13 +4692,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.21:993",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 993 127.0.0.21"
@@ -4669,13 +4728,13 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-005",
+              "finding_id": "TLS-003",
               "title": "Legacy SSL or TLS protocols offered",
               "status": "low",
               "affected_url": "127.0.0.21:995",
               "observed": "1. LOW TLS 1.0 offered: TLSv1.0 accepted\n2. LOW TLS 1.1 offered: TLSv1.1 accepted",
               "expected": null,
-              "why_it_matters": "1. TLS 1.0 is deprecated (RFC 8996).\n2. TLS 1.1 is deprecated (RFC 8996).",
+              "why_it_matters": "TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).\nTLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).",
               "remediation": "Offer TLS 1.2 and 1.3 only.",
               "reproduce": [
                 "nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995 127.0.0.21"
@@ -4705,7 +4764,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.21:25",
@@ -4736,7 +4795,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.21:443",
@@ -4767,7 +4826,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.21:993",
@@ -4798,7 +4857,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-006",
+              "finding_id": "TLS-004",
               "title": "Self-signed TLS certificate",
               "status": "low",
               "affected_url": "127.0.0.21:995",
@@ -4829,7 +4888,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-007",
+              "finding_id": "TLS-005",
               "title": "TLS",
               "status": "not_assessed",
               "affected_url": "127.0.0.21:110",
@@ -4853,7 +4912,7 @@
               "markdown": null
             },
             {
-              "finding_id": "TLS-007",
+              "finding_id": "TLS-005",
               "title": "TLS",
               "status": "not_assessed",
               "affected_url": "127.0.0.21:143",
@@ -4892,7 +4951,7 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 9.8 (v3.1) for CVE-2024-38474, CISA KEV, raised here as CRITICAL.",
               "remediation": "Apache httpd: install Ubuntu's current package first, else upgrade to 2.4.72 or later: https://httpd.apache.org/download.cgi\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 80 127.0.0.21",
+                "nmap -Pn -sV -p 80,443 127.0.0.21",
                 "searchsploit --cve CVE-2021-40438"
               ],
               "manual_steps": [
@@ -5896,7 +5955,8 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 9.8 (v3.1) for CVE-2024-38474, CISA KEV, raised here as CRITICAL.",
               "remediation": "Apache httpd: install Ubuntu's current package first, else upgrade to 2.4.72 or later: https://httpd.apache.org/download.cgi\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 80 127.0.0.21"
+                "nmap -Pn -sV -p 80,443 127.0.0.21",
+                "searchsploit --cve CVE-2021-40438"
               ],
               "manual_steps": [
                 "Confirm the exact version and patch level on the host (package manager or vendor build): distros often backport fixes without changing the version string."
@@ -6899,7 +6959,8 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 9.8 (v3.1) for CVE-2017-7494, CISA KEV, raised here as CRITICAL.",
               "remediation": "Samba smbd: install Ubuntu's current package first, else upgrade to 4.25.4 or later: https://www.samba.org/samba/download/\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 445 127.0.0.21"
+                "nmap -Pn -sV -p 445 127.0.0.21",
+                "searchsploit --cve CVE-2017-7494"
               ],
               "manual_steps": [
                 "Confirm the exact version and patch level on the host (package manager or vendor build): distros often backport fixes without changing the version string."
@@ -7542,7 +7603,8 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 5.9 (v3.1) for CVE-2020-8617, raised here as MEDIUM.",
               "remediation": "ISC BIND: install Ubuntu's current package first, else upgrade to 9.20.32 or later: https://www.isc.org/download/\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 53 127.0.0.21"
+                "nmap -Pn -sV -p 53 127.0.0.21",
+                "searchsploit --cve CVE-2020-8617"
               ],
               "manual_steps": [
                 "Confirm the exact version and patch level on the host (package manager or vendor build): distros often backport fixes without changing the version string."
@@ -7791,7 +7853,7 @@
               "why_it_matters": "The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit module. The match is by version only and unconfirmed: confirm the version and patch level before reporting it.\nRating: NVD CVSS 5.9 (v3.1) for CVE-2020-8617, raised here as MEDIUM.",
               "remediation": "ISC BIND: install Ubuntu's current package first, else upgrade to 9.20.32 or later: https://www.isc.org/download/\nConfirm the installed version and patch level first.",
               "reproduce": [
-                "nmap -Pn -sV -p 53 127.0.0.21",
+                "nmap -Pn -sV -sU -p 53 127.0.0.21",
                 "searchsploit --cve CVE-2020-8617"
               ],
               "manual_steps": [

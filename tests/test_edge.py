@@ -51,6 +51,7 @@ def names(result):
 
 # Edge devices
 
+NO_KEV = parse_kev({"catalogVersion": "2026.12.22", "vulnerabilities": []})
 STRONG = {
     "Fortinet FortiGate": [redirect("/remote/login?lang=en")],
     "Citrix NetScaler": [redirect("/logon/LogonPoint/index.html")],
@@ -78,7 +79,7 @@ def test_every_device_has_a_case():
 def test_one_product_specific_sign_is_enough(name):
     result = scan(port(443, "https", scripts=STRONG[name]))
     assert names(result) == [name]
-    found = edge_findings(edge_devices(result))
+    found = edge_findings(edge_devices(result), NO_KEV)
     assert (found[0].title, found[0].status) == ("Edge device identified", Status.INFO)
     assert found[0].observed.startswith(f"203.0.113.10:443: {name}: ")
     assert "https://" in found[0].remediation
@@ -155,7 +156,10 @@ def test_known_exploited_cves_are_counted_and_the_device_is_not_called_vulnerabl
     result = scan(port(443, "https", scripts=STRONG["Fortinet FortiGate"]))
     (found,) = kev_findings(edge_devices(result), KEV)
     assert found.status is Status.MANUAL_CHECK and found.manual_steps and found.reproduce
-    assert "version not known" in found.observed
+    # What matched is in it, because "Edge device identified" is left out.
+    assert found.observed.startswith(
+        '203.0.113.10:443: Fortinet FortiGate: redirect "/remote/login"; version not known; '
+    )
     assert "2 known exploited CVEs in CISA KEV, newest CVE-2024-55591" in found.observed
     assert "does not say the device is affected" in found.why_it_matters
     assert found.remediation.endswith("https://fortiguard.fortinet.com/psirt")

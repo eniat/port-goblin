@@ -460,10 +460,8 @@ def test_eol_uses_vendor_nvd_mapped_to(tmp_path):
     (row,) = result.rows
     assert row.eol.startswith("Redis 7.0 ended 2024-07-29")
     eol = next(f for f in result.findings if f.prefix == "EOL")
-    assert (
-        eol.status is Status.MEDIUM
-        and eol.title == "End-of-life software: Redis 7.0 ended 2024-07-29"
-    )
+    assert eol.status is Status.MEDIUM and eol.title == "End-of-life software"
+    assert eol.observed.splitlines()[0].endswith(": Redis 7.0 ended 2024-07-29")
 
 
 def test_version_level_without_a_score_is_a_manual_check():

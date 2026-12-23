@@ -94,10 +94,11 @@ def test_default_script_output_is_reused_not_rerun(tmp_path):
     assert cmd[cmd.index("--script") + 1] == "ssh2-enum-algos"
     assert cmd[cmd.index("-p") + 1] == "22"
     statuses = {(f.prefix, f.status) for f in findings}
-    # aes128-cbc in the fake output is the only weak algorithm: one LOW problem, own title.
+    # aes128-cbc in the fake output is the only weak algorithm: one LOW problem.
     assert ("FTP", Status.OK) in statuses and ("SSH", Status.LOW) in statuses
     ssh = next(f for f in findings if f.prefix == "SSH")
-    assert ssh.title == "SSH CBC mode ciphers offered"
+    assert ssh.title == "Weak SSH algorithms offered"
+    assert ": 1. LOW SSH CBC mode ciphers offered: aes128-cbc" in ssh.observed
     assert any(r.sent.startswith("nothing") and "ftp-anon" in r.result for r in fu.ctx.records)
 
 

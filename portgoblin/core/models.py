@@ -40,6 +40,18 @@ def cvss_level(score: float) -> Status:
     return Status.LOW
 
 
+class Reason(BaseModel):
+    """Why one problem of a grouped finding matters and how to fix it."""
+
+    name: str  # the problem, for example "TLS 1.0 offered"
+    why: str
+    fix: str | None = None
+
+
+# Starts the last line of why_it_matters when a tool's own rating set the level.
+RATING = "Rating: "
+
+
 class Finding(BaseModel):
     prefix: str  # for example SMB; IDs are numbered per prefix when the report is built
     check: str
@@ -56,41 +68,127 @@ class Finding(BaseModel):
     # A table to paste into a report, as Markdown. Version findings (VER, EOL) carry one; the
     # HTML report shows it with a Copy button and --json carries it. Not in the terminal.
     markdown: str | None = None
+    # Grouped findings only: the problems why_it_matters and remediation were written from, so
+    # that merging ports with different problems keeps the text of each.
+    reasons: list[Reason] = Field(default_factory=list)
+    # Level per host and port, when merging joined more than one level.
+    levels: dict[str, Status] = Field(default_factory=dict)
+
+
+def bucket(status: Status) -> str:
+    """OK and NOT ASSESSED results are kept apart from findings with the same title."""
+    if status in (Status.OK, Status.NOT_ASSESSED):
+        return status.value
+    return "finding"
+
+
+def named(texts: list[tuple[str, str]]) -> str:
+    """(problem, text) pairs as distinct lines, each after the problems it is for. One text for
+    every problem needs no name."""
+    problems: dict[str, list[str]] = {}
+    for name, text in texts:
+        names = problems.setdefault(text, [])
+        if name not in names:
+            names.append(name)
+    if len(problems) == 1:
+        return next(iter(problems))
+    return "\n".join(f"{', '.join(names)}: {text}" for text, names in problems.items())
+
+
+def merge_lines(texts: list[str]) -> str:
+    """Every distinct line once, in order. Lines that end all the texts stay at the end."""
+    blocks = [text.splitlines() for text in dict.fromkeys(texts) if text]
+    end: list[str] = []
+    while len(blocks) > 1 and all(blocks) and len({block[-1] for block in blocks}) == 1:
+        end.insert(0, blocks[0][-1])
+        blocks = [block[:-1] for block in blocks]
+    return "\n".join(dict.fromkeys([line for block in blocks for line in block] + end))
+
+
+def merge_markdown(tables: list[str | None]) -> str | None:
+    """Tables with the same columns as one, each row once."""
+    rows: list[str] = []
+    for table in tables:
+        lines = (table or "").splitlines()
+        rows += lines[:2] if not rows else []
+        rows += [line for line in lines[2:] if line not in rows]
+    return "\n".join(rows) or None
+
+
+def merge_text(parts: list[tuple[str, Finding]]) -> tuple[str, str | None]:
+    """(why it matters, fix) for findings shown as one: parts is where each was found and the
+    finding. The problems of grouped findings are named; other text is kept once per line."""
+    first = parts[0][1]
+    if all(
+        (f.why_it_matters, f.remediation) == (first.why_it_matters, first.remediation)
+        for _, f in parts
+    ):
+        return first.why_it_matters, first.remediation
+    reasons = [reason for _, finding in parts for reason in finding.reasons]
+    fixes = [(r.name, r.fix) for r in reasons if r.fix]
+    ratings: dict[str, list[str]] = {}  # rating line -> where it was given
+    others = []
+    for where, finding in parts:
+        text = finding.why_it_matters
+        if finding.reasons:
+            text = text.removeprefix(named([(r.name, r.why) for r in finding.reasons]))
+        lines = text.splitlines()
+        for line in lines:
+            if line.startswith(RATING):
+                ratings.setdefault(line.removeprefix(RATING), []).append(where)
+        others.append("\n".join(x for x in lines if x and not x.startswith(RATING)))
+    why = [
+        named([(r.name, r.why) for r in reasons]) if reasons else "",
+        merge_lines(others),
+        *(
+            (RATING if len(ratings) == 1 else f"Rating on {', '.join(dict.fromkeys(where))}: ")
+            + line
+            for line, where in ratings.items()
+        ),
+    ]
+    fix = [
+        named(fixes) if fixes else "",
+        merge_lines([f.remediation or "" for _, f in parts if not f.reasons]),
+    ]
+    return "\n".join(x for x in why if x), "\n".join(x for x in fix if x) or None
+
+
+def merge_findings(findings: list[Finding]) -> Finding:
+    """Findings with one title as one, at the worst level, with every host and all the text."""
+    merged = findings[0].model_copy(deep=True)
+    if len(findings) == 1:
+        return merged
+    merged.status = worst([f.status for f in findings])
+    for name in ("hosts", "reproduce", "manual_steps", "references"):
+        items = [item for finding in findings for item in getattr(finding, name)]
+        setattr(merged, name, list(dict.fromkeys(items)))
+    merged.observed = merge_lines([f.observed or "" for f in findings]) or None
+    merged.markdown = merge_markdown([f.markdown for f in findings])
+    merged.why_it_matters, merged.remediation = merge_text(
+        [(", ".join(f.hosts), f) for f in findings]
+    )
+    merged.reasons = [reason for finding in findings for reason in finding.reasons]
+    levels: dict[str, Status] = {}
+    for finding in findings:
+        for host in finding.hosts:
+            levels[host] = worst([finding.status, levels.get(host, finding.status)])
+    merged.levels = levels if len(set(levels.values())) > 1 else {}
+    return merged
 
 
 def group_findings(findings: list[Finding]) -> list[Finding]:
-    """Merge findings with the same prefix, title and level into one result listing every host.
+    """Merge findings with the same prefix and title into one result listing every host, at the
+    worst level. OK and NOT ASSESSED results are merged apart from it.
 
     Order of first appearance is kept. Hosts, reproduce commands, manual steps and
     references are combined without duplicates, and so are the lines of `observed`
     (checks write one line per host there, so per-host detail survives grouping).
     """
-    grouped: dict[tuple[str, str, Status], Finding] = {}
+    grouped: dict[tuple[str, str, str], list[Finding]] = {}
     for finding in findings:
-        key = (finding.prefix, finding.title, finding.status)
-        existing = grouped.get(key)
-        if existing is None:
-            grouped[key] = finding.model_copy(deep=True)
-            continue
-        for field in ("hosts", "reproduce", "manual_steps", "references"):
-            merged = getattr(existing, field)
-            for item in getattr(finding, field):
-                if item not in merged:
-                    merged.append(item)
-        if finding.markdown and finding.markdown != existing.markdown:
-            if not existing.markdown:
-                existing.markdown = finding.markdown
-            else:
-                rows = existing.markdown.splitlines()
-                rows += [r for r in finding.markdown.splitlines()[2:] if r not in rows]
-                existing.markdown = "\n".join(rows)
-        if finding.observed:
-            lines = existing.observed.splitlines() if existing.observed else []
-            for line in finding.observed.splitlines():
-                if line not in lines:
-                    lines.append(line)
-            existing.observed = "\n".join(lines)
-    return list(grouped.values())
+        key = (finding.prefix, finding.title, bucket(finding.status))
+        grouped.setdefault(key, []).append(finding)
+    return [merge_findings(group) for group in grouped.values()]
 
 
 def assign_ids(findings: list[Finding]) -> list[Finding]:

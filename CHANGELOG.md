@@ -4,6 +4,32 @@ All notable changes to PortGoblin are listed here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.5] - 2026-12-23
+
+One finding per problem, with the right level. No new checks and no new traffic. Some titles and check keys changed: [Grouping](https://github.com/eniat/port-goblin/blob/v0.1.5/docs/checks.md#grouping) lists them.
+
+### Changed
+
+- **Titles no longer depend on how many problems a port has.** SMB signing, SSH algorithms, TLS protocols, TLS ciphers and certificate key or signature always use their group title, with a numbered line per problem even for one. Before, the same weakness was `TLS 1.0 offered` on one port and `Legacy SSL or TLS protocols offered` on another.
+- **One finding per title**, at the worst level. Ports at different levels each show their own, for example `203.0.113.10:443 (HIGH), 203.0.113.10:8443 (LOW)`. Each finding is counted once, at its worst level.
+- **Findings with one cause are joined:**
+    - `SMB shares listed without a password` and `SMB null or guest session accepted`, with a line per session type, instead of four findings. When a port has both, the first one covers it.
+    - RDP host and domain names are a line of `NTLM discloses host and domain names`.
+    - CBC suites in SSLv3 are named as POODLE on the SSLv3 line.
+    - `Edge device version not known` says what identified the device, so `Edge device identified` is left out for that device.
+    - `End-of-life software` is one finding with a line, Fix link, reference and Markdown row per product and release.
+- **An exposed port is raised once in external mode.** Telnet, rlogin, rsh and rexec, IPMI, and Java RMI and AJP keep their own finding, which now says that the port is reachable from the internet and gives the firewall fix. EXPOSE still lists the port when that check did not raise it. IPMI exposed is MEDIUM in external mode and stays LOW with `--internal`.
+- No forward secrecy is INFO, and its Fix says what to offer.
+- `--compare` matches the old titles and check keys, so an unchanged host shows nothing new and nothing fixed against a 0.1.4 file.
+
+### Fixed
+
+- A finding on several ports kept only the first port's Why and Fix. It now has the text for every problem listed, each named. Two edge devices, or two end-of-life products, each keep their Fix.
+- With one of two weak ciphers fixed, `--compare` showed one finding fixed and another new. It is now still present.
+- The second Telnet or rlogin port on a host had no `host:port` at the start of its Observed line.
+- With several hosts, ports of one host with the same result were counted as hosts. `4 hosts, same result` is now `1 host, 4 services, same result`.
+- A version or end-of-life finding on several hosts gave every host the first host's reproduce command, and a UDP service the TCP one. Each now has its own.
+
 ## [0.1.4] - 2026-12-22
 
 ### Added
@@ -110,7 +136,8 @@ First release.
 - GitHub Actions CI on Python 3.11, 3.12 and 3.13: ruff, black and pytest.
 - Releases are built from version tags by the release workflow.
 
-[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.4...HEAD
+[Unreleased]: https://github.com/eniat/port-goblin/compare/v0.1.5...HEAD
+[0.1.5]: https://github.com/eniat/port-goblin/compare/v0.1.4...v0.1.5
 [0.1.4]: https://github.com/eniat/port-goblin/compare/v0.1.3...v0.1.4
 [0.1.3]: https://github.com/eniat/port-goblin/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/eniat/port-goblin/compare/v0.1.1...v0.1.2

@@ -9,10 +9,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from portgoblin.analysis.edge import edge_devices, edge_findings, kev_findings
+from portgoblin.analysis.edge import edge_devices, edge_findings
 from portgoblin.checks.base import finding, hp
 from portgoblin.checks.tls import cert_fields
-from portgoblin.core.models import Finding, Host, Port, ScanResult, Status
+from portgoblin.core.models import Finding, Host, Port, ScanResult, Status, worst
 from portgoblin.intelligence.kev import KevCatalogue
 
 
@@ -32,6 +32,9 @@ FIREWALL_FIX = (
     "Remove the service from the internet: allow only known source addresses at the firewall, "
     "or put it behind a VPN."
 )
+
+REMOTE_ADMIN = "Remote administration service exposed to the internet"
+JAVA_REMOTING = "Java RMI or AJP service exposed to the internet"
 
 EXPOSURES = [
     Exposure(
@@ -91,7 +94,7 @@ EXPOSURES = [
         FIREWALL_FIX,
     ),
     Exposure(
-        "Remote administration service exposed to the internet",
+        REMOTE_ADMIN,
         Status.MEDIUM,
         frozenset(
             {
@@ -142,7 +145,7 @@ EXPOSURES = [
         FIREWALL_FIX,
     ),
     Exposure(
-        "Java RMI or AJP service exposed to the internet",
+        JAVA_REMOTING,
         Status.MEDIUM,
         frozenset({"java-rmi", "rmiregistry", "ajp13", "ajp12"}),
         ("java rmi", "apache jserv"),
@@ -253,6 +256,43 @@ def exposure_findings(result: ScanResult) -> list[Finding]:
                 )
             )
     return out
+
+
+# Check findings that say no more than that the service is there, which EXPOSE says too:
+# title -> (check, protocol, EXPOSE title). Findings that prove something else, such as a
+# database without a login, keep their EXPOSE finding: closing the port is a second fix.
+SAME_AS_EXPOSED = {
+    "Telnet exposed": ("telnet", "tcp", REMOTE_ADMIN),
+    "rlogin, rsh or rexec exposed": ("r-services", "tcp", REMOTE_ADMIN),
+    "IPMI exposed": ("ipmi", "udp", REMOTE_ADMIN),
+    "Java RMI or AJP exposed": ("java-remoting", "tcp", JAVA_REMOTING),
+}
+REACHABLE = "The port is reachable from the internet, so anyone can try it."
+
+
+def join_exposures(findings: list[Finding]) -> list[Finding]:
+    """External mode: one finding for a port that both a check and EXPOSE only call exposed.
+
+    The check's finding is kept, at the higher level and with the firewall fix. EXPOSE still
+    lists every port the check did not raise."""
+    levels = {exposure.title: exposure.level for exposure in EXPOSURES}
+    raised: set[tuple[str, str]] = set()  # (EXPOSE title, target as EXPOSE names it)
+    out: list[Finding] = []
+    for item in findings:
+        same = SAME_AS_EXPOSED.get(item.title)
+        if same:
+            _check, protocol, title = same
+            udp = "/udp" if protocol == "udp" else ""
+            raised |= {(title, host.removesuffix("/udp") + udp) for host in item.hosts}
+            item = item.model_copy(
+                update={
+                    "status": worst([item.status, levels[title]]),
+                    "why_it_matters": f"{item.why_it_matters}\n{REACHABLE}",
+                    "remediation": "\n".join(f for f in (item.remediation, FIREWALL_FIX) if f),
+                }
+            )
+        out.append(item)
+    return [f for f in out if f.prefix != "EXPOSE" or (f.title, f.hosts[0]) not in raised]
 
 
 @dataclass(frozen=True)
@@ -428,13 +468,11 @@ def certificate_name_findings(result: ScanResult) -> list[Finding]:
 
 
 def external_findings(result: ScanResult, kev: KevCatalogue | None = None) -> list[Finding]:
-    devices = edge_devices(result)
     return (
         exposure_findings(result)
         + provider_findings(result)
         + certificate_name_findings(result)
-        + edge_findings(devices)
-        + kev_findings(devices, kev)
+        + edge_findings(edge_devices(result), kev)
     )
 
 

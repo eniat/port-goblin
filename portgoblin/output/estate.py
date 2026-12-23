@@ -19,6 +19,7 @@ from portgoblin.analysis.estate import (
     EstateFinding,
     Shared,
     build_estate,
+    combined,
     ip_ranges,
     open_ports,
 )
@@ -38,6 +39,7 @@ from portgoblin.output.terminal import (
     _vulnerable_versions,
     banner,
     counts_text,
+    host_count_label,
     plural,
 )
 
@@ -335,6 +337,7 @@ def _finding(console: Console, item: EstateFinding, total: int, verbose: bool) -
     fix_same = _same([e.fix for e in entries])
     manual_same = _same([e.manual for e in entries])
     first = entries[0]
+    all_why, all_fix = combined(entries)
     if len(entries) == 1:
         console.print(Text(f"    {first.label or first.address}", style="bold"))
         _fields(console, _entry_fields(first, verbose) + _references(entries, verbose), 6)
@@ -361,7 +364,7 @@ def _finding(console: Console, item: EstateFinding, total: int, verbose: bool) -
                     6,
                 )
                 continue
-            line = Text(f"    {len(cluster)} hosts", style="bold")
+            line = Text(f"    {host_count_label([e.target for e in cluster])}", style="bold")
             if level is not worst_status:
                 line.append(" at ")
                 line.append_text(level_text(level))
@@ -370,21 +373,23 @@ def _finding(console: Console, item: EstateFinding, total: int, verbose: bool) -
             rows: list[tuple[str, Text | str]] = [
                 ("Observed", "\n".join(_limited(lead.observed, verbose)))
             ]
+            why, fix = combined(cluster)
             if not why_same:
-                rows.append(("Why", lead.why))
+                rows.append(("Why", why))
             if not fix_same:
-                rows.append(("Fix", lead.fix or ""))
+                rows.append(("Fix", fix or ""))
             if not manual_same:
                 rows.append(("Manual", "\n".join(lead.manual)))
             _fields(console, rows, 6)
             _host_rows(console, cluster, 6, level)
     shared: list[tuple[str, Text | str]] = []
     if why_same or len(clusters) == 1:
-        shared.append(("Why", first.why))
+        shared.append(("Why", all_why))
     if fix_same or len(clusters) == 1:
-        shared.append(("Fix", first.fix or ""))
+        shared.append(("Fix", all_fix or ""))
     if manual_same or len(clusters) == 1:
-        shared.append(("Manual", "\n".join(first.manual)))
+        manual = dict.fromkeys(step for entry in entries for step in entry.manual)
+        shared.append(("Manual", "\n".join(manual)))
     _fields(console, shared + _references(entries, verbose), 4)
     console.print()
 

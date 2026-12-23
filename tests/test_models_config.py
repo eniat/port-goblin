@@ -45,9 +45,12 @@ def test_different_status_not_merged():
     assert len(grouped) == 2
 
 
-def test_same_title_at_different_levels_stays_apart():
-    grouped = group_findings([finding("a:1"), finding("b:1", status=Status.HIGH)])
-    assert [g.status for g in grouped] == [Status.MEDIUM, Status.HIGH]
+def test_same_title_at_different_levels_is_one_finding_at_the_worst():
+    (grouped,) = group_findings([finding("a:1"), finding("b:1", status=Status.HIGH)])
+    assert grouped.status is Status.HIGH and grouped.hosts == ["a:1", "b:1"]
+    assert grouped.levels == {"a:1": Status.MEDIUM, "b:1": Status.HIGH}
+    (same,) = group_findings([finding("a:1"), finding("b:1")])
+    assert same.levels == {}  # nothing to tell apart
 
 
 def test_grouping_does_not_mutate_input():

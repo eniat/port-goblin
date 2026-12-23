@@ -674,9 +674,6 @@ class VersionIntel:
                 tags.append("KEV-listed CVE")
             if any(r.metasploit_count for r in group):
                 tags.append("Metasploit module")
-            host, _, port = first.target.partition(":")
-            port_number = port.split("/")[0]
-            udp = "-sU " if port.endswith("/udp") else ""
             level, rating = version_level(key_cves)
             findings.append(
                 Finding(
@@ -699,7 +696,7 @@ class VersionIntel:
                     )
                     + "\nConfirm the installed version and patch level first.",
                     reproduce=[
-                        f"nmap -Pn -sV {udp}-p {port_number} {host}",
+                        *reproduce_versions([r.target for r in group]),
                         f"searchsploit --cve {key_cves[0].cve_id}",
                     ],
                     manual_steps=[
@@ -712,20 +709,23 @@ class VersionIntel:
                     ],
                 )
             )
+        # One per release, all with one title: grouping makes them one finding, and each port
+        # keeps its own product's fix, reference and Markdown row.
         eol_groups: dict[str, list[VersionRow]] = {}
         for row in rows:
             if row.eol:
                 eol_groups.setdefault(row.eol, []).append(row)
         for eol, group in sorted(eol_groups.items()):
-            host, _, port = group[0].target.partition(":")
             findings.append(
                 Finding(
                     prefix="EOL",
                     check="end-of-life",
-                    title=f"End-of-life software: {eol.split(' (')[0]}",
+                    title="End-of-life software",
                     status=Status.MEDIUM,
                     hosts=[r.target for r in group],
-                    observed="\n".join(f"{r.target}: {r.service}" for r in group)
+                    observed="\n".join(
+                        f"{r.target}: {r.service}: {eol.split(' (')[0]}" for r in group
+                    )
                     + f"\n  ({LABEL})",
                     markdown=markdown_table(group, eol=True),
                     why_it_matters="Upstream no longer ships security fixes for this release, "
@@ -733,7 +733,7 @@ class VersionIntel:
                     "worked out from the version nmap reported, so confirm it on the host.",
                     remediation=fix_lines(group, lambda row: [row.eol_cpe])
                     + "\nOr confirm the vendor or distro still supports this build.",
-                    reproduce=[f"nmap -Pn -sV -p {port.split('/')[0]} {host}"],
+                    reproduce=reproduce_versions([r.target for r in group]),
                     manual_steps=[
                         "Check whether the OS vendor supports this package version (for example "
                         "Ubuntu ESM or RHEL) before reporting it as unsupported."

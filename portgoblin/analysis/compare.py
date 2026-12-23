@@ -12,6 +12,7 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field, ValidationError
 
+from portgoblin.analysis.renamed import SAME_CAUSE, renamed
 from portgoblin.analysis.versions import EOL, EPSS
 from portgoblin.core.models import (
     ORDER,
@@ -105,6 +106,10 @@ def load(path: Path) -> Earlier:
     return earlier
 
 
+# Versions with the same checks: 0.1.5 only renamed and joined what 0.1.4 raises.
+SAME_CHECKS = {"0.1.4", "0.1.5"}
+
+
 def compare(earlier: Earlier, now: Earlier, report: Report, name: str) -> Comparison:
     """now is this run in the same shape, read from its own JSON."""
     out = Comparison(file=name, version=earlier.version, generated=earlier.generated)
@@ -154,7 +159,12 @@ def _warnings(earlier: Earlier, now: Earlier) -> list[str]:
             was, is_now = earlier.options.get(key), (now.options or {}).get(key)
             if was != is_now:
                 out.append(f"Options differ: {label} was {_shown(was)}, now {_shown(is_now)}")
-    if earlier.version != now.version:
+    if earlier.version != now.version and {earlier.version, now.version} <= SAME_CHECKS:
+        out.append(
+            f"The earlier scan was made by PortGoblin {earlier.version}. Findings that were "
+            "renamed or joined since then are matched, and some levels changed."
+        )
+    elif earlier.version != now.version:
         out.append(
             f"The earlier scan was made by PortGoblin {earlier.version or '(unknown version)'}. "
             "Checks have changed since then, so some findings can show as new or fixed for that "
@@ -243,7 +253,7 @@ FindingKey = tuple[str, str | None, int | None, str]  # host, protocol, port, ch
 def _listed(scan: Earlier) -> dict[FindingKey, list[_Finding]]:
     out: dict[FindingKey, list[_Finding]] = {}
     for target in scan.targets:
-        for item in target.findings:
+        for item in renamed(target.findings):
             if item.status in (Status.OK, Status.NOT_ASSESSED):
                 continue
             key = (target.host, item.protocol, item.port, item.check)
@@ -275,17 +285,26 @@ def _pairs(
 def _findings(earlier: Earlier, now: Earlier, report: Report) -> list[FindingChange]:
     before, after = _listed(earlier), _listed(now)
     out = []
+    added: list[tuple[FindingKey, _Finding]] = []
+    lost: list[tuple[FindingKey, _Finding]] = []
     for key in [*after, *(k for k in before if k not in after)]:
         matched, gone, new = _pairs(before.get(key, []), after.get(key, []))
         for old, item in matched:
             note = f"was {_level(old.status)}" if old.status is not item.status else None
             out.append(_change(PRESENT, key, item, note, item.finding_id))
-        for item in new:
-            note = None if key[0] in earlier.scope else "host not in the earlier scan"
-            out.append(_change(NEW, key, item, note, item.finding_id))
-        for item in gone:
-            why, fixed = _gone(earlier, now, report, key, item)
-            out.append(_change(FIXED if fixed else NOT_CHECKED, key, item, why))
+        added += [(key, item) for item in new]
+        lost += [(key, item) for item in gone]
+    for key, item in added:
+        other = next((pair for pair in lost if _same_cause(pair[0], key)), None)
+        if other:
+            lost.remove(other)
+            out.append(_change(PRESENT, key, item, f"was {other[1].title}", item.finding_id))
+            continue
+        note = None if key[0] in earlier.scope else "host not in the earlier scan"
+        out.append(_change(NEW, key, item, note, item.finding_id))
+    for key, item in lost:
+        why, fixed = _gone(earlier, now, report, key, item)
+        out.append(_change(FIXED if fixed else NOT_CHECKED, key, item, why))
     return sorted(
         out,
         key=lambda c: (
@@ -295,6 +314,11 @@ def _findings(earlier: Earlier, now: Earlier, report: Report) -> list[FindingCha
             _port_sort(c),
         ),
     )
+
+
+def _same_cause(old: FindingKey, new: FindingKey) -> bool:
+    """One port, and two findings that say the same about it."""
+    return old[:3] == new[:3] and frozenset({old[3], new[3]}) in SAME_CAUSE
 
 
 def _level(status: Status) -> str:

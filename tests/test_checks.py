@@ -178,10 +178,12 @@ def test_smb_null_guest_with_netexec():
     host = smb_host()
     findings = asyncio.run(SmbNullGuest().run(ctx, host, SmbNullGuest().ports(host)))
     assert by_status(findings) == {
-        ("SMB", "SMB null session share listing", Status.HIGH),
-        ("SMB", "SMB guest session accepted", Status.LOW),
+        ("SMB", "SMB shares listed without a password", Status.HIGH),
     }
-    assert "public (READ)" in findings[0].observed
+    null, guest = findings[0].observed.splitlines()
+    assert null.startswith("127.0.0.1:445: null session: ") and "public (READ)" in null
+    assert guest.startswith("127.0.0.1:445: guest session: accepted, share listing refused")
+    assert len(findings[0].reproduce) == 2
     assert "Raised to HIGH because netexec reports READ or WRITE access on public" in (
         findings[0].why_it_matters
     )
@@ -284,13 +286,12 @@ def test_tls_real_modern_and_tls10():
     findings = run(check, host)
     statuses = {(f.title, f.hosts[0], f.status) for f in findings}
     assert ("Legacy SSL or TLS protocols offered", "127.0.0.1:8443", Status.OK) in statuses
-    assert ("TLS 1.0 offered", "127.0.0.1:9443", Status.LOW) in statuses
-    assert ("Anonymous key exchange cipher suites offered", "127.0.0.1:9443", Status.HIGH) in (
-        statuses
-    )
+    assert ("Legacy SSL or TLS protocols offered", "127.0.0.1:9443", Status.LOW) in statuses
+    assert ("Weak TLS cipher suites offered", "127.0.0.1:9443", Status.HIGH) in statuses
     assert ("Self-signed TLS certificate", "127.0.0.1:8443", Status.LOW) in statuses
     assert not any(f.title == "Expired TLS certificate" for f in findings)
-    anon = next(f for f in findings if f.title.startswith("Anonymous"))
+    anon = next(f for f in findings if f.title == "Weak TLS cipher suites offered")
+    assert "1. HIGH Anonymous key exchange cipher suites offered: " in anon.observed
     assert "TLS_DH_anon_WITH_AES_128_CBC_SHA" in anon.observed
     assert anon.why_it_matters.endswith(
         "Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH."

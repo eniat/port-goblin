@@ -25,7 +25,7 @@ class TelnetExposed(ScriptCheck):
                 Status.MEDIUM,
                 [hp(host, p) for p in ports],
                 "Telnet sends credentials and sessions in clear text.",
-                observed="; ".join(
+                observed="\n".join(
                     f"{hp(host, p)}: {p.service.label if p.service else 'telnet'}" for p in ports
                 ),
                 fix=FIX,
@@ -65,7 +65,7 @@ class RServicesExposed(ScriptCheck):
                 [hp(host, p) for p in ports],
                 "These services send credentials in clear text, and rlogin and rsh may trust "
                 "hosts by address alone (.rhosts).",
-                observed="; ".join(labels),
+                observed="\n".join(labels),
                 fix=FIX,
                 reproduce=[
                     f"nmap -Pn -sV -p {','.join(str(p.portid) for p in ports)} {host.address}"

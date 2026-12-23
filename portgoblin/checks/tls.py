@@ -61,6 +61,8 @@ PROTOCOLS: dict[str, tuple[Status, str, str]] = {
     "TLSv1.1": (Status.LOW, "TLS 1.1 offered", "TLS 1.1 is deprecated (RFC 8996)."),
 }
 LEGACY = tuple(PROTOCOLS)
+SSLV3_CBC = "CBC cipher suites in SSLv3"
+NO_FORWARD_SECRECY = "No forward secrecy"
 # nmap grades a suite A (strong) to F. Used when nmap gives no warning that names the problem.
 GRADE_LEVELS = {"F": Status.HIGH, "E": Status.MEDIUM, "D": Status.MEDIUM, "C": Status.LOW}
 WEAK_GRADES = tuple(GRADE_LEVELS)
@@ -93,7 +95,7 @@ WARNINGS: list[tuple[re.Pattern, Status, str, str]] = [
     (
         re.compile(r"^CBC-mode cipher in SSLv3"),
         Status.MEDIUM,
-        "CBC cipher suites in SSLv3",
+        SSLV3_CBC,
         "CBC suites in SSLv3 are open to POODLE (CVE-2014-3566).",
     ),
     (
@@ -110,8 +112,8 @@ WARNINGS: list[tuple[re.Pattern, Status, str, str]] = [
     ),
     (
         re.compile(r"^Forward Secrecy not supported"),
-        Status.LOW,
-        "No forward secrecy",
+        Status.INFO,
+        NO_FORWARD_SECRECY,
         "Without forward secrecy, a stolen server key decrypts recorded past sessions.",
     ),
 ]
@@ -122,6 +124,7 @@ CIPHER_FIX = (
     "Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from "
     "the server's TLS configuration."
 )
+FORWARD_SECRECY_FIX = "Offer ECDHE suites or TLS 1.3, and prefer them over RSA key exchange."
 
 
 def tls_port(port: Port) -> bool:
@@ -226,7 +229,8 @@ def cipher_problems(output: str) -> tuple[list[Problem], str | None]:
                     break
                 named = suites_named(output, title)
                 detail = f"{_listed(named)} (nmap: {warning})" if named else f"nmap: {warning}"
-                problems.append(Problem(level, title, detail, why, CIPHER_FIX))
+                fix = FORWARD_SECRECY_FIX if title == NO_FORWARD_SECRECY else CIPHER_FIX
+                problems.append(Problem(level, title, detail, why, fix))
                 break
         else:
             unknown.append(warning)
@@ -353,13 +357,20 @@ class TlsCheck(ScriptCheck):
         protocols, least, _warnings = parse_ciphers(output)
         repro = [nmap_repro(host, [port], ("ssl-enum-ciphers",), args=self.host_args(host))]
         out = []
-        legacy = [
-            Problem(
-                capped(port, level), title, f"{name} accepted", why, "Offer TLS 1.2 and 1.3 only."
+        weak, least = cipher_problems(output)
+        poodle = "SSLv3" in protocols and any(p.title == SSLV3_CBC for p in weak)
+        if poodle:  # SSLv3 itself is the cause, so it goes on that line
+            weak = [p for p in weak if p.title != SSLV3_CBC]
+        legacy = []
+        for name, (level, title, why) in PROTOCOLS.items():
+            if name not in protocols:
+                continue
+            detail = f"{name} accepted"
+            if name == "SSLv3" and poodle:
+                detail += " with CBC suites, open to POODLE (CVE-2014-3566)"
+            legacy.append(
+                Problem(capped(port, level), title, detail, why, "Offer TLS 1.2 and 1.3 only.")
             )
-            for name, (level, title, why) in PROTOCOLS.items()
-            if name in protocols
-        ]
         if legacy:
             out.append(
                 grouped_finding(
@@ -376,7 +387,6 @@ class TlsCheck(ScriptCheck):
                     ],
                 )
             )
-        weak, least = cipher_problems(output)
         for problem in weak:
             problem.level = capped(port, problem.level)
         if weak:

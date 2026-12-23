@@ -676,7 +676,9 @@ def _finding_block(console: Console, finding: Finding, verbose: bool) -> None:
     table = Table(box=None, show_header=False, padding=(0, 2, 0, 4))
     table.add_column(style="grey62", no_wrap=True)
     table.add_column(overflow="fold")
-    table.add_row("Hosts", escape(", ".join(finding.hosts)))
+    levels = finding.levels
+    hosts = [f"{h} ({STATUS_STYLE[levels[h]][0]})" if h in levels else h for h in finding.hosts]
+    table.add_row("Hosts", escape(", ".join(hosts)))
     if finding.observed:
         lines = _limited(finding.observed.splitlines(), verbose)
         table.add_row("Observed", escape("\n".join(lines)))

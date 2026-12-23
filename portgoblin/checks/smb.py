@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 import shlex
+from dataclasses import dataclass, field
 
 from portgoblin.checks.base import (
     CheckContext,
@@ -119,7 +120,7 @@ class SmbSigning(ScriptCheck):
                 finding(
                     "SMB",
                     self.check_id,
-                    "SMB signing not required",
+                    "SMB signing weaknesses",
                     Status.OK,
                     [target],
                     "SMB signing is required.",
@@ -256,6 +257,37 @@ def parse_smbclient(text: str) -> tuple[bool, list[str], str | None]:
     return bool(shares), shares, error
 
 
+ACCESS_FIX = (
+    "Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: "
+    "restrict anonymous = 2, map to guest = never)."
+)
+
+
+@dataclass
+class Session:
+    """What one null or guest session gave."""
+
+    label: str  # "null" or "guest"
+    accepted: bool
+    shares: list[str]  # as shown: "Public (READ)"
+    error: str | None
+    reproduce: str
+    readable: list[str] = field(default_factory=list)  # shares it can read or write
+
+    @property
+    def result(self) -> str:
+        if self.accepted and self.shares:
+            return ", ".join(self.shares)
+        if self.accepted:
+            return "accepted, share listing refused" + (f" ({self.error})" if self.error else "")
+        return "refused" + (f" ({self.error})" if self.error else "")
+
+
+def _both(sessions: list[Session]) -> str:
+    names = " and ".join(s.label for s in sessions)
+    return f"{names} session" + ("s" if len(sessions) > 1 else "")
+
+
 class SmbNullGuest(DirectCheck):
     """One null and one guest attempt per host, share names only. No password guessing."""
 
@@ -285,11 +317,12 @@ class SmbNullGuest(DirectCheck):
 
     async def _netexec(self, ctx: CheckContext, host: Host, port: Port, tool: str) -> list[Finding]:
         out: list[Finding] = []
+        sessions: list[Session] = []
         target = hp(host, port)
         for label, user in (("null", ""), ("guest", "guest")):
             cmd = [tool, "smb", host.address, "-u", user, "-p", "", "--shares"]
             result = await ctx.run_tool(self.check_id, target, cmd)
-            repro = [shlex.join(["netexec", "smb", host.address, "-u", user, "-p", "", "--shares"])]
+            repro = shlex.join(["netexec", "smb", host.address, "-u", user, "-p", "", "--shares"])
             if result.timed_out or result.returncode is None:
                 out.append(
                     self.not_assessed(host, [port], f"netexec {label} session timed out or failed")
@@ -304,23 +337,15 @@ class SmbNullGuest(DirectCheck):
                 for name, perms in shares
                 if name.upper() != "IPC$" and ("READ" in perms or "WRITE" in perms)
             ]
-            out.append(
-                self._result(
-                    label,
-                    target,
-                    authenticated,
-                    [f"{name} ({perms or 'no access'})" for name, perms in shares],
-                    error,
-                    repro,
-                    readable,
-                )
-            )
-        return out
+            listed = [f"{name} ({perms or 'no access'})" for name, perms in shares]
+            sessions.append(Session(label, authenticated, listed, error, repro, readable))
+        return self._results(target, sessions) + out
 
     async def _smbclient(
         self, ctx: CheckContext, host: Host, port: Port, tool: str
     ) -> list[Finding]:
         out: list[Finding] = []
+        sessions: list[Session] = []
         target = hp(host, port)
         attempts = (
             ("null", [tool, "-N", "-L", f"//{host.address}", "-g"]),
@@ -328,7 +353,7 @@ class SmbNullGuest(DirectCheck):
         )
         for label, cmd in attempts:
             result = await ctx.run_tool(self.check_id, target, cmd)
-            repro = [shlex.join(cmd).replace(tool, "smbclient", 1)]
+            repro = shlex.join(cmd).replace(tool, "smbclient", 1)
             if result.timed_out or result.returncode is None:
                 out.append(
                     self.not_assessed(
@@ -338,67 +363,52 @@ class SmbNullGuest(DirectCheck):
                 continue
             listed, shares, error = parse_smbclient(result.stdout + result.stderr)
             accepted = listed or "Anonymous login successful" in result.stdout
-            out.append(
-                self._result(label, target, accepted, shares if listed else [], error, repro, [])
-            )
-        return out
+            sessions.append(Session(label, accepted, shares if listed else [], error, repro))
+        return self._results(target, sessions) + out
 
-    def _result(
-        self,
-        label: str,
-        target: str,
-        authenticated: bool,
-        shares: list[str],
-        error: str | None,
-        repro: list[str],
-        readable: list[str],
-    ) -> Finding:
-        title = f"SMB {label} session share listing"
-        if authenticated and shares:
-            why = (
-                f"A {label} session can list shares without a password, which helps an attacker "
-                "map the host and find readable data."
+    def _results(self, target: str, sessions: list[Session]) -> list[Finding]:
+        """One result for both sessions, with a line for each."""
+        if not sessions:
+            return []
+        listed = [s for s in sessions if s.accepted and s.shares]
+        only_accepted = [s for s in sessions if s.accepted and not s.shares]
+        title, level, fix = "SMB shares listed without a password", Status.OK, None
+        whys = []
+        if listed:
+            level, fix = Status.MEDIUM, ACCESS_FIX
+            whys.append(
+                "Anyone can list the shares without a password, which helps an attacker map the "
+                "host and find readable data."
             )
-            level = Status.MEDIUM
-            if readable:
-                level = Status.HIGH
-                why += (
-                    f"\nRaised to HIGH because netexec reports READ or WRITE access on "
-                    f"{', '.join(readable)} for this session."
-                )
-            return finding(
+        elif only_accepted:
+            title, level, fix = "SMB null or guest session accepted", Status.LOW, ACCESS_FIX
+        if only_accepted:
+            whys.append(
+                "A session was accepted but share listing was refused. Other RPC enumeration "
+                "(users, groups) may still work over it."
+            )
+        by_access: dict[str, list[Session]] = {}
+        for session in listed:
+            if session.readable:
+                by_access.setdefault(", ".join(session.readable), []).append(session)
+        for names, group in by_access.items():
+            level = Status.HIGH
+            whys.append(
+                f"Raised to HIGH because netexec reports READ or WRITE access on {names} for "
+                f"the {_both(group)}."
+            )
+        if level is Status.OK:
+            whys.append(f"The {_both(sessions)} {'were' if len(sessions) > 1 else 'was'} refused.")
+        return [
+            finding(
                 self.prefix,
                 self.check_id,
                 title,
                 level,
                 [target],
-                why,
-                observed=f"{target}: {', '.join(shares)}",
-                fix="Disable null and guest access (Windows: RestrictAnonymous and the Guest "
-                "account; Samba: restrict anonymous = 2, map to guest = never).",
-                reproduce=repro,
+                "\n".join(whys),
+                observed="\n".join(f"{target}: {s.label} session: {s.result}" for s in sessions),
+                fix=fix,
+                reproduce=[s.reproduce for s in sessions],
             )
-        if authenticated:
-            return finding(
-                self.prefix,
-                self.check_id,
-                f"SMB {label} session accepted",
-                Status.LOW,
-                [target],
-                f"A {label} session was accepted but share listing was refused. Other RPC "
-                "enumeration (users, groups) may still work over this session.",
-                observed=f"{target}: {error or 'share listing refused'}",
-                fix="Disable null and guest access (Windows: RestrictAnonymous and the Guest "
-                "account; Samba: restrict anonymous = 2, map to guest = never).",
-                reproduce=repro,
-            )
-        return finding(
-            self.prefix,
-            self.check_id,
-            title,
-            Status.OK,
-            [target],
-            f"The {label} session was refused.",
-            observed=f"{target}: {error}" if error else None,
-            reproduce=repro,
-        )
+        ]

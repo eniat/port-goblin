@@ -76,7 +76,7 @@ def problem(level, title):
     return Problem(level, title, f"{title} detail", f"{title} why", "Fix it.")
 
 
-def test_single_problem_keeps_its_own_title():
+def test_a_single_problem_has_the_group_title_and_a_numbered_line():
     single = grouped_finding(
         "TLS",
         "tls",
@@ -85,9 +85,10 @@ def test_single_problem_keeps_its_own_title():
         "Legacy SSL or TLS protocols offered",
         ["nmap ..."],
     )
-    assert single.title == "TLS 1.0 offered"
+    assert single.title == "Legacy SSL or TLS protocols offered"
     assert single.status is Status.LOW
-    assert single.observed == "10.0.0.1:443: TLS 1.0 offered detail"
+    assert single.observed == "10.0.0.1:443: 1. LOW TLS 1.0 offered: TLS 1.0 offered detail"
+    assert single.why_it_matters == "TLS 1.0 offered why"
     assert single.remediation == "Fix it."
 
 
@@ -108,8 +109,8 @@ def test_several_problems_group_at_the_worst_level_with_numbered_lines():
         "10.0.0.1:443: 2. LOW TLS 1.0 offered: TLS 1.0 offered detail",
     ]
     assert grouped.why_it_matters.splitlines() == [
-        "1. SSLv3 offered why",
-        "2. TLS 1.0 offered why",
+        "SSLv3 offered: SSLv3 offered why",
+        "TLS 1.0 offered: TLS 1.0 offered why",
         "Rating: nmap ssl-enum-ciphers least strength C, raised here as HIGH.",
     ]
     assert grouped.remediation == "Fix it."  # the same fix is not repeated per line
@@ -150,7 +151,10 @@ def test_tls_protocols_and_ciphers_group_separately():
     findings = {f.title: f for f in check.evaluate(host, check.ports(host), results)}
     protocols = findings["Legacy SSL or TLS protocols offered"]
     assert protocols.status is Status.HIGH
-    assert "1. HIGH SSLv3 offered" in protocols.observed
+    # POODLE is SSLv3's own problem, so the CBC warning is on that line and not a cipher one.
+    assert "1. HIGH SSLv3 offered: SSLv3 accepted with CBC suites, open to POODLE" in (
+        protocols.observed
+    )
     assert "2. LOW TLS 1.0 offered" in protocols.observed
     ciphers = findings["Weak TLS cipher suites offered"]
     assert ciphers.status is Status.MEDIUM
@@ -158,7 +162,6 @@ def test_tls_protocols_and_ciphers_group_separately():
     assert [line.split(". ", 1)[1].split(":")[0] for line in lines] == [
         "MEDIUM 64-bit block cipher suites offered",  # same level: nmap's warning order
         "MEDIUM RC4 cipher suites offered",
-        "MEDIUM CBC cipher suites in SSLv3",
     ]
     assert "TLS_RSA_WITH_3DES_EDE_CBC_SHA" in lines[0] and "TLS_RSA_WITH_RC4_128_SHA" in lines[1]
     assert ciphers.why_it_matters.endswith(

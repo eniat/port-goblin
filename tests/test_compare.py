@@ -139,19 +139,19 @@ def test_port_states_nmap_only_counts():
 
 def test_new_fixed_and_still_present_findings():
     smb = scan(port(445, "microsoft-ds"), port(22, "ssh"))
-    ssh = finding("SSH CBC mode ciphers offered", "ssh-algorithms", "SSH", 22)
-    signing = finding("SMB signing not required", "smb-signing")
+    ssh = finding("Weak SSH algorithms offered", "ssh-algorithms", "SSH", 22)
+    signing = finding("SMB signing weaknesses", "smb-signing")
     out = compare(report(smb, finding(), signing), report(closed(smb), signing, ssh))
     assert findings_of(out) == {
-        ("new", "SSH CBC mode ciphers offered"): None,
+        ("new", "Weak SSH algorithms offered"): None,
         ("fixed", "SMBv1 enabled"): None,
-        ("still present", "SMB signing not required"): None,
+        ("still present", "SMB signing weaknesses"): None,
     }
 
 
 def test_matching_ignores_the_finding_id_and_a_changed_level_is_said():
     smb = scan(port(445, "microsoft-ds"))
-    extra = finding("SMB null session share listing", "smb-null", status=Status.HIGH)
+    extra = finding("SMB shares listed without a password", "smb-null-guest", status=Status.HIGH)
     now = report(closed(smb), extra, finding(status=Status.LOW))
     before = report(smb, finding())
     ids = [

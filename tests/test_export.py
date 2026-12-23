@@ -139,7 +139,7 @@ def test_ids_match_the_saved_text_for_several_hosts():
 
 
 def test_ids_match_the_saved_text_for_one_host():
-    """One host with one title at two levels: the single host layout numbers each level."""
+    """One host with one title at two levels: one finding, one ID, each port's own level."""
     one = host("10.0.0.9", port(22), port(2222))
     findings = [
         ssh_finding("10.0.0.9", Status.MEDIUM, ["1. MEDIUM x: y"]),
@@ -156,8 +156,10 @@ def test_ids_match_the_saved_text_for_one_host():
     ]
     report = lab_report(findings, hosts=[one])
     exported = [(f["finding_id"], f["affected_url"]) for f in every_finding(document(report))]
-    assert exported == [("SSH-001", "10.0.0.9:22"), ("SSH-002", "10.0.0.9:2222")]
-    assert "SSH-002" in terminal.report_text(report)
+    assert exported == [("SSH-001", "10.0.0.9:22"), ("SSH-001", "10.0.0.9:2222")]
+    text = terminal.report_text(report)
+    assert "SSH-002" not in text
+    assert "10.0.0.9:22 (MEDIUM), 10.0.0.9:2222 (LOW)" in text
 
 
 # Stable check keys
@@ -176,7 +178,7 @@ def test_check_keys_never_hold_a_host_port_or_version():
     eol = Finding(
         prefix="EOL",
         check="end-of-life",
-        title="End-of-life software: Redis 7.0 ended 2024-07-29",
+        title="End-of-life software",
         status=Status.MEDIUM,
         hosts=["10.0.0.2:6379"],
         why_it_matters="Unsupported.",
@@ -242,7 +244,7 @@ def test_cve_details_for_version_findings():
 def test_ok_and_not_assessed_are_included():
     findings = [
         *lab_report().findings,
-        other("TLS", "TLS 1.0 offered", "10.0.0.3", Status.OK, number=8443),
+        other("TLS", "Legacy SSL or TLS protocols offered", "10.0.0.3", Status.OK, number=8443),
         Finding(
             prefix="VER",
             check="intelligence",

@@ -11,6 +11,7 @@ from portgoblin.core.models import (
     Status,
     assign_ids,
     group_findings,
+    worst,
 )
 
 
@@ -46,10 +47,15 @@ def sections(findings: list[Finding]) -> Sections:
 
 
 def host_counts(findings: list[Finding]) -> dict[str, dict[Status, int]]:
-    """Per host address, how many findings of each status list it (once per finding)."""
+    """Per host address, how many findings of each status list it (once per finding, at the
+    worst level it has there)."""
     counts: dict[str, dict[Status, int]] = {}
     for finding in findings:
-        for address in dict.fromkeys(entry.split(":", 1)[0] for entry in finding.hosts):
+        levels: dict[str, list[Status]] = {}
+        for target in finding.hosts:
+            level = finding.levels.get(target, finding.status)
+            levels.setdefault(target.split(":", 1)[0], []).append(level)
+        for address, found in levels.items():
             per_host = counts.setdefault(address, {})
-            per_host[finding.status] = per_host.get(finding.status, 0) + 1
+            per_host[worst(found)] = per_host.get(worst(found), 0) + 1
     return counts

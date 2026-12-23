@@ -1,14 +1,14 @@
-PortGoblin 0.1.4 | Knocking on every door
+PortGoblin 0.1.5 | Knocking on every door
 
 ╭──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮
 │ Mode      External | Cautious (-T3, min-rate 100)                                                                    │
 │ Targets   web.lab, fs01.lab, mail.lab (4 hosts)                                                                      │
 │ Live      4 hosts with open ports | 23 TCP open | 3 UDP open | 3 UDP open|filtered                                   │
 │ Duration  1m                                                                                                         │
-│ Results   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 manual checks | 1 observation | 3 not assessed        │
+│ Results   3 critical | 6 high | 11 medium | 2 low | 3 info | 3 manual checks | 1 observation | 3 not assessed        │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
 
-Overview   4 hosts with open ports, 32 findings
+Overview   4 hosts with open ports, 26 findings
                                                                                                                         
   ID              Finding                                            127.0.0.2   127.0.0.3   127.0.0.4   127.0.0.21     
  ───────────────────────────────────────────────────────────────────────────────────────────────────────────────────    
@@ -17,7 +17,7 @@ Overview   4 hosts with open ports, 32 findings
                   Metasploit module                                                                                     
   VER-002         Samba smbd 4.3.11-Ubuntu: KEV-listed CVE and           ·           ·           ·          CRIT        
                   Metasploit module                                                                                     
-  TLS-001         Anonymous key exchange cipher suites offered          HIGH        HIGH        HIGH         ·          
+  TLS-001         Weak TLS cipher suites offered                        HIGH        HIGH        HIGH         MED        
   VER-003         OpenSSH 9.6p1: KEV-listed CVE and Metasploit          HIGH        HIGH        HIGH         ·          
                   module                                                                                                
   VER-004         nginx 1.24.0: KEV-listed CVE                          HIGH        HIGH        HIGH         ·          
@@ -25,27 +25,19 @@ Overview   4 hosts with open ports, 32 findings
                   internet                                                                                              
   MEMCACHED-001   Unauthenticated Memcached                              ·           ·           ·          HIGH        
   WEB-001         Basic authentication over plain HTTP                   ·           ·           ·          HIGH        
-  EOL-004         End-of-life software: nginx 1.24 ended                MED         MED         MED          ·          
-                  2024-04-23                                                                                            
+  EOL-001         End-of-life software                                  MED         MED         MED          MED        
   SSH-001         Weak SSH algorithms offered                           LOW         LOW         MED          ·          
   EXPOSE-002      Database service exposed to the internet               ·           ·          MED          MED        
   DNS-001         Open DNS recursion                                     ·           ·           ·           MED        
-  EOL-001         End-of-life software: Memcached 1.4 ended              ·           ·           ·           MED        
-                  2017-07-21                                                                                            
-  EOL-002         End-of-life software: Redis 7.0 ended 2024-07-29       ·           ·          MED          ·          
-  EOL-003         End-of-life software: Samba 4.3 ended 2017-03-07       ·           ·           ·           MED        
   FTP-001         Anonymous FTP login allowed                            ·           ·          MED          ·          
   MAIL-001        Mail login allowed without encryption                  ·           ·           ·           MED        
   SMB-001         SMB signing weaknesses                                 ·           ·           ·           MED        
   SMB-002         SMBv1 enabled                                          ·           ·           ·           MED        
-  SMB-003         SMB null session share listing                         ·           ·           ·           MED        
-  SMB-004         SMB guest session share listing                        ·           ·           ·           MED        
-  TLS-002         Weak TLS cipher suites offered                         ·           ·           ·           MED        
-  TLS-003         64-bit block cipher suites offered                     ·           ·           ·           MED        
-  TLS-004         Weak TLS certificate key or signature                  ·           ·           ·           MED        
+  SMB-003         SMB shares listed without a password                   ·           ·           ·           MED        
+  TLS-002         Weak TLS certificate key or signature                  ·           ·           ·           MED        
   VER-005         ISC BIND 9.10.3-P4: Metasploit module                  ·           ·           ·           MED        
-  TLS-006         Self-signed TLS certificate                           LOW         LOW         LOW          LOW        
-  TLS-005         Legacy SSL or TLS protocols offered                   LOW         LOW          ·           LOW        
+  TLS-004         Self-signed TLS certificate                           LOW         LOW         LOW          LOW        
+  TLS-003         Legacy SSL or TLS protocols offered                   LOW         LOW          ·           LOW        
   EXPOSE-003      SSH exposed to the internet                           INFO        INFO        INFO         ·          
   MAIL-002        SMTP VRFY or EXPN offered                              ·           ·           ·          INFO        
   NTP-001         NTP discloses version and host details                 ·           ·           ·          INFO        
@@ -58,7 +50,7 @@ Overview   4 hosts with open ports, 32 findings
   No open ports    none  
   Down or skipped  none  
 
-Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 manual checks | 1 observation
+Findings across 4 hosts   3 critical | 6 high | 11 medium | 2 low | 3 info | 3 manual checks | 1 observation
 
    CRITICAL   REDIS-001  Unauthenticated Redis   1 of 4 hosts
     127.0.0.4:6379/tcp
@@ -76,9 +68,9 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    CVE-2019-0211; CVSS 7.8 (v3.1); CISA KEV; EPSS 0.65                                                  
                    CVE-2024-38474; CVSS 9.8 (v3.1); CISA KEV; EPSS 0.04                                                 
                  (+2 more, --verbose shows all)                                                                         
-    127.0.0.21:80/tcp   nmap -Pn -sV -p 80 127.0.0.21                                                                   
-    127.0.0.21:443/tcp  nmap -Pn -sV -p 80 127.0.0.21                                                                   
-                        searchsploit --cve CVE-2021-40438                                                               
+    127.0.0.21:80/tcp   nmap -Pn -sV -p 80,443 127.0.0.21                                                               
+    127.0.0.21:443/tcp  nmap -Pn -sV -p 80,443 127.0.0.21                                                               
+    Reproduce    searchsploit --cve CVE-2021-40438                                                                      
     Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
                  module. The match is by version only and unconfirmed: confirm the version and patch level before       
                  reporting it.                                                                                          
@@ -105,23 +97,87 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    https://www.samba.org/samba/download/                                                                
                    Confirm the installed version and patch level first.                                                 
       Reproduce    nmap -Pn -sV -p 445 127.0.0.21                                                                       
+                   searchsploit --cve CVE-2017-7494                                                                     
       Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros     
                    often backport fixes without changing the version string.                                            
 
-   HIGH   TLS-001  Anonymous key exchange cipher suites offered   3 of 4 hosts
+   HIGH   TLS-001  Weak TLS cipher suites offered   4 of 4 hosts
     2 hosts, same result
-      Observed     TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key          
-                   exchange, score capped at F)                                                                         
+      Observed     1. HIGH Anonymous key exchange cipher suites offered: TLS_ECDH_anon_WITH_AES_128_CBC_SHA,            
+                   TLS_ECDH_anon_WITH_AES_256_CBC_SHA (nmap: Anonymous key exchange, score capped at F)                 
+      Why          Anonymous suites do not authenticate the server, so anyone on the path can intercept.                
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.                                 
       127.0.0.2:443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443           
                          127.0.0.2                                                                                      
       127.0.0.3:443/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443           
                          127.0.0.3                                                                                      
     127.0.0.4:8443/tcp
-      Observed     TLS_ECDH_anon_WITH_AES_128_CBC_SHA, TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA  
-                   (nmap: Anonymous key exchange, score capped at F)                                                    
+      Observed     1. HIGH Anonymous key exchange cipher suites offered: TLS_ECDH_anon_WITH_AES_128_CBC_SHA,            
+                   TLS_ECDH_anon_WITH_AES_256_CBC_SHA, TLS_ECDH_anon_WITH_NULL_SHA (nmap: Anonymous key exchange,       
+                   score capped at F)                                                                                   
+      Why          Anonymous suites do not authenticate the server, so anyone on the path can intercept.                
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.                                 
       Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=fs01.lab' -p 8443 127.0.0.4     
-    Why          Anonymous suites do not authenticate the server, so anyone on the path can intercept.                  
-                 Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH.                                   
+    1 host, 4 services at MEDIUM, same result
+      Observed     1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                     
+                   TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
+                   vulnerable to SWEET32 attack)                                                                        
+                   2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5,       
+                   TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)                         
+                   3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses    
+                   MD5 for message integrity)                                                                           
+                   4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower       
+                   strength than certificate key                                                                        
+      Why          64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long    
+                   connections.                                                                                         
+                   RC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC       
+                   7465).                                                                                               
+                   Cipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message        
+                   integrity.                                                                                           
+                   Key exchange weaker than the certificate offered: The key exchange is weaker than the certificate    
+                   key, so it sets the real strength.                                                                   
+                   Rating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.                               
+      127.0.0.21:110/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 110         
+                          127.0.0.21                                                                                    
+      127.0.0.21:143/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 143         
+                          127.0.0.21                                                                                    
+      127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 993         
+                          127.0.0.21                                                                                    
+      127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995         
+                          127.0.0.21                                                                                    
+    127.0.0.21:443/tcp  MEDIUM
+      Observed     1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                     
+                   TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
+                   vulnerable to SWEET32 attack)                                                                        
+      Why          64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                           
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as MEDIUM.                               
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21     
+    127.0.0.21:25/tcp  LOW
+      Observed     1. LOW 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                        
+                   TLS_DH_anon_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA,                              
+                   TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
+                   vulnerable to SWEET32 attack)                                                                        
+                   2. LOW Anonymous key exchange cipher suites offered: TLS_DH_anon_WITH_3DES_EDE_CBC_SHA,              
+                   TLS_DH_anon_WITH_AES_128_CBC_SHA, TLS_DH_anon_WITH_AES_256_CBC_SHA,                                  
+                   TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA, TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA (+10 more) (nmap:       
+                   Anonymous key exchange, score capped at F)                                                           
+                   3. LOW RC4 cipher suites offered: TLS_DH_anon_WITH_RC4_128_MD5, TLS_ECDHE_RSA_WITH_RC4_128_SHA,      
+                   TLS_ECDH_anon_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken     
+                   cipher RC4 is deprecated by RFC 7465)                                                                
+                   4. LOW Cipher suites with MD5 integrity offered: TLS_DH_anon_WITH_RC4_128_MD5,                       
+                   TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)                          
+      Why          64-bit block cipher suites offered: 64-bit block ciphers such as 3DES are open to SWEET32 on long    
+                   connections.                                                                                         
+                   Anonymous key exchange cipher suites offered: Anonymous suites do not authenticate the server, so    
+                   anyone on the path can intercept.                                                                    
+                   RC4 cipher suites offered: RC4 has keystream biases that leak plaintext and is prohibited (RFC       
+                   7465).                                                                                               
+                   Cipher suites with MD5 integrity offered: MD5 is a broken hash and should not protect message        
+                   integrity.                                                                                           
+                   Rating: nmap ssl-enum-ciphers least strength F, raised here as LOW.                                  
+                   LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak  
+                   TLS delivers the mail with no encryption at all.                                                     
+      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 25 127.0.0.21      
     Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the          
                  server's TLS configuration.                                                                            
 
@@ -131,10 +187,9 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                  exploit/linux/ssh/openssh_musl_crypt_bypass                                                            
                    (version-based, unconfirmed, distro backports possible)                                              
     127.0.0.2:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
-    127.0.0.3:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
-                      searchsploit --cve CVE-2026-123158                                                                
-    127.0.0.4:22/tcp  nmap -Pn -sV -p 22 127.0.0.2                                                                      
-                      searchsploit --cve CVE-2026-123158                                                                
+    127.0.0.3:22/tcp  nmap -Pn -sV -p 22 127.0.0.3                                                                      
+    127.0.0.4:22/tcp  nmap -Pn -sV -p 22 127.0.0.4                                                                      
+    Reproduce    searchsploit --cve CVE-2026-123158                                                                     
     Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
                  module. The match is by version only and unconfirmed: confirm the version and patch level before       
                  reporting it.                                                                                          
@@ -150,10 +205,9 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    CVE-2023-44487; CVSS 7.5 (v3.1); CISA KEV; EPSS 1.00                                                 
                    (version-based, unconfirmed, distro backports possible)                                              
     127.0.0.2:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
-    127.0.0.3:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
-                        searchsploit --cve CVE-2023-44487                                                               
-    127.0.0.4:8443/tcp  nmap -Pn -sV -p 443 127.0.0.2                                                                   
-                        searchsploit --cve CVE-2023-44487                                                               
+    127.0.0.3:443/tcp   nmap -Pn -sV -p 443 127.0.0.3                                                                   
+    127.0.0.4:8443/tcp  nmap -Pn -sV -p 8443 127.0.0.4                                                                  
+    Reproduce    searchsploit --cve CVE-2023-44487                                                                      
     Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
                  module. The match is by version only and unconfirmed: confirm the version and patch level before       
                  reporting it.                                                                                          
@@ -182,6 +236,9 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
     127.0.0.21:11211/udp  sudo nmap -Pn -sV -sU --script memcached-info -p 11211 127.0.0.21                             
     Why          Anyone who can reach the port can read, change and delete everything in the cache, often sessions and  
                  personal data.                                                                                         
+                 Anyone who can reach the port can read, change and delete everything in the cache, often sessions and  
+                 personal data. Over UDP the server can also be used to amplify denial of service attacks, by up to     
+                 50,000 times.                                                                                          
     Fix          Bind Memcached to localhost or a private address (-l), turn UDP off (-U 0), and block the port at the  
                  firewall.                                                                                              
 
@@ -194,17 +251,39 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
       Reproduce    nmap -Pn -sV --script http-auth -p 80 127.0.0.21                                                     
                    curl -sI http://127.0.0.21:80/                                                                       
 
-   MEDIUM   EOL-004  End-of-life software: nginx 1.24 ended 2024-04-23   3 of 4 hosts, same result
-    Observed     nginx 1.24.0                                                                                           
-                   (version-based, unconfirmed, distro backports possible)                                              
-    127.0.0.2:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
-    127.0.0.3:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                   
-    127.0.0.4:8443/tcp  nmap -Pn -sV -p 443 127.0.0.2                                                                   
+   MEDIUM   EOL-001  End-of-life software   4 of 4 hosts
+    3 hosts, same result
+      Observed     nginx 1.24.0: nginx 1.24 ended 2024-04-23                                                            
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Fix          nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later:                     
+                   https://nginx.org/en/download.html                                                                   
+                   Or confirm the vendor or distro still supports this build.                                           
+      127.0.0.2:443/tcp   nmap -Pn -sV -p 443 127.0.0.2                                                                 
+      127.0.0.3:443/tcp   nmap -Pn -sV -p 443 127.0.0.3                                                                 
+      127.0.0.4:8443/tcp  nmap -Pn -sV -p 8443 127.0.0.4                                                                
+    1 host, 2 services, same result
+      Observed     Memcached 1.4.25: Memcached 1.4 ended 2017-07-21                                                     
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Fix          Memcached: install Ubuntu's current package first, else upgrade to 1.6.47 or later:                  
+                   https://github.com/memcached/memcached/wiki/ReleaseNotes1647                                         
+                   Or confirm the vendor or distro still supports this build.                                           
+      127.0.0.21:11211/tcp  nmap -Pn -sV -p 11211 127.0.0.21                                                            
+      127.0.0.21:11211/udp  nmap -Pn -sV -sU -p 11211 127.0.0.21                                                        
+    127.0.0.4:6379/tcp
+      Observed     Redis key-value store 7.0.15: Redis 7.0 ended 2024-07-29                                             
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Fix          Redis key-value store: upgrade to 8.12.2 or later: https://redis.io/downloads/                       
+                   Or confirm the vendor or distro still supports this build.                                           
+      Reproduce    nmap -Pn -sV -p 6379 127.0.0.4                                                                       
+    127.0.0.21:445/tcp
+      Observed     Samba smbd 4.3.11-Ubuntu: Samba 4.3 ended 2017-03-07                                                 
+                     (version-based, unconfirmed, distro backports possible)                                            
+      Fix          Samba smbd: install Ubuntu's current package first, else upgrade to 4.25.4 or later:                 
+                   https://www.samba.org/samba/download/                                                                
+                   Or confirm the vendor or distro still supports this build.                                           
+      Reproduce    nmap -Pn -sV -p 445 127.0.0.21                                                                       
     Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended  
                  support. The release is worked out from the version nmap reported, so confirm it on the host.          
-    Fix          nginx: install Ubuntu's current package first, else upgrade to 1.31.11 or later:                       
-                 https://nginx.org/en/download.html                                                                     
-                 Or confirm the vendor or distro still supports this build.                                             
     Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before      
                  reporting it as unsupported.                                                                           
 
@@ -215,25 +294,29 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    3. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
                    4. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1                                   
                    5. LOW SSH MD5 MACs offered: hmac-md5                                                                
-      Why          1. A 1024-bit Diffie-Hellman group with SHA-1 is below current minimums (RFC 9142).                  
-                   2. 64-bit block ciphers weaken over long sessions (birthday attacks such as SWEET32).                
-                   3. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.            
-                   4. Key exchange using SHA-1 is deprecated (RFC 9142).                                                
-                   5. MD5 is a broken hash and should not protect session integrity.                                    
-      Fix          1. Remove them from KexAlgorithms in sshd_config, then restart sshd.                                 
-                   2. Remove them from Ciphers in sshd_config, then restart sshd.                                       
-                   3. Remove them from Ciphers in sshd_config, then restart sshd.                                       
-                   4. Remove them from KexAlgorithms in sshd_config, then restart sshd.                                 
-                   5. Remove them from MACs in sshd_config, then restart sshd.                                          
+      Why          SSH 1024-bit group key exchange offered: A 1024-bit Diffie-Hellman group with SHA-1 is below         
+                   current minimums (RFC 9142).                                                                         
+                   SSH 64-bit block ciphers offered: 64-bit block ciphers weaken over long sessions (birthday attacks   
+                   such as SWEET32).                                                                                    
+                   SSH CBC mode ciphers offered: CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM   
+                   modes avoid them.                                                                                    
+                   SSH SHA-1 key exchange offered: Key exchange using SHA-1 is deprecated (RFC 9142).                   
+                   SSH MD5 MACs offered: MD5 is a broken hash and should not protect session integrity.                 
+      Fix          SSH 1024-bit group key exchange offered, SSH SHA-1 key exchange offered: Remove them from            
+                   KexAlgorithms in sshd_config, then restart sshd.                                                     
+                   SSH 64-bit block ciphers offered, SSH CBC mode ciphers offered: Remove them from Ciphers in          
+                   sshd_config, then restart sshd.                                                                      
+                   SSH MD5 MACs offered: Remove them from MACs in sshd_config, then restart sshd.                       
       Reproduce    nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.4                                                
                    ssh -vv 127.0.0.4 -p 22  (shows offers)                                                              
     2 hosts at LOW, same result
       Observed     1. LOW SSH CBC mode ciphers offered: aes128-cbc                                                      
                    2. LOW SSH SHA-1 key exchange offered: diffie-hellman-group14-sha1                                   
-      Why          1. CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM modes avoid them.            
-                   2. Key exchange using SHA-1 is deprecated (RFC 9142).                                                
-      Fix          1. Remove them from Ciphers in sshd_config, then restart sshd.                                       
-                   2. Remove them from KexAlgorithms in sshd_config, then restart sshd.                                 
+      Why          SSH CBC mode ciphers offered: CBC mode in SSH has known plaintext-recovery weaknesses; CTR and GCM   
+                   modes avoid them.                                                                                    
+                   SSH SHA-1 key exchange offered: Key exchange using SHA-1 is deprecated (RFC 9142).                   
+      Fix          SSH CBC mode ciphers offered: Remove them from Ciphers in sshd_config, then restart sshd.            
+                   SSH SHA-1 key exchange offered: Remove them from KexAlgorithms in sshd_config, then restart sshd.    
       127.0.0.2:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.2                                           
       127.0.0.3:22/tcp  nmap -Pn -sV --script ssh2-enum-algos -p 22 127.0.0.3                                           
       Reproduce    ssh -vv <host> -p 22  (shows offers)                                                                 
@@ -260,47 +343,8 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    attacks and are easier to poison.                                                                    
       Fix          Allow recursion only for the client's own networks (BIND: allow-recursion), or turn it off on an     
                    authoritative server.                                                                                
-      Reproduce    dig @127.0.0.21 example.com A +recurse                                                               
-
-   MEDIUM   EOL-001  End-of-life software: Memcached 1.4 ended 2017-07-21   1 of 4 hosts
-    Observed     Memcached 1.4.25                                                                                       
-                   (version-based, unconfirmed, distro backports possible)                                              
-    127.0.0.21:11211/tcp  nmap -Pn -sV -p 11211 127.0.0.21                                                              
-    127.0.0.21:11211/udp  nmap -Pn -sV -p 11211 127.0.0.21                                                              
-    Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides extended  
-                 support. The release is worked out from the version nmap reported, so confirm it on the host.          
-    Fix          Memcached: install Ubuntu's current package first, else upgrade to 1.6.47 or later:                    
-                 https://github.com/memcached/memcached/wiki/ReleaseNotes1647                                           
-                 Or confirm the vendor or distro still supports this build.                                             
-    Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before      
-                 reporting it as unsupported.                                                                           
-
-   MEDIUM   EOL-002  End-of-life software: Redis 7.0 ended 2024-07-29   1 of 4 hosts
-    127.0.0.4:6379/tcp
-      Observed     Redis key-value store 7.0.15                                                                         
-                     (version-based, unconfirmed, distro backports possible)                                            
-      Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides         
-                   extended support. The release is worked out from the version nmap reported, so confirm it on the     
-                   host.                                                                                                
-      Fix          Redis key-value store: upgrade to 8.12.2 or later: https://redis.io/downloads/                       
-                   Or confirm the vendor or distro still supports this build.                                           
-      Reproduce    nmap -Pn -sV -p 6379 127.0.0.4                                                                       
-      Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before    
-                   reporting it as unsupported.                                                                         
-
-   MEDIUM   EOL-003  End-of-life software: Samba 4.3 ended 2017-03-07   1 of 4 hosts
-    127.0.0.21:445/tcp
-      Observed     Samba smbd 4.3.11-Ubuntu                                                                             
-                     (version-based, unconfirmed, distro backports possible)                                            
-      Why          Upstream no longer ships security fixes for this release, unless a vendor or distro provides         
-                   extended support. The release is worked out from the version nmap reported, so confirm it on the     
-                   host.                                                                                                
-      Fix          Samba smbd: install Ubuntu's current package first, else upgrade to 4.25.4 or later:                 
-                   https://www.samba.org/samba/download/                                                                
-                   Or confirm the vendor or distro still supports this build.                                           
-      Reproduce    nmap -Pn -sV -p 445 127.0.0.21                                                                       
-      Manual       Check whether the OS vendor supports this package version (for example Ubuntu ESM or RHEL) before    
-                   reporting it as unsupported.                                                                         
+      Reproduce    sudo nmap -Pn -sV -sU --script dns-recursion -p 53 127.0.0.21                                        
+                   dig @127.0.0.21 example.com A +recurse                                                               
 
    MEDIUM   FTP-001  Anonymous FTP login allowed   1 of 4 hosts
     127.0.0.4:21/tcp
@@ -346,89 +390,24 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    protocol = SMB2_10).                                                                                 
       Reproduce    nmap -Pn -sV --script smb-protocols -p 445 127.0.0.21                                                
 
-   MEDIUM   SMB-003  SMB null session share listing   1 of 4 hosts
+   MEDIUM   SMB-003  SMB shares listed without a password   1 of 4 hosts
     127.0.0.21:445/tcp
-      Observed     public, IPC$                                                                                         
-      Why          A null session can list shares without a password, which helps an attacker map the host and find     
+      Observed     null session: public, IPC$                                                                           
+                   guest session: public, IPC$                                                                          
+      Why          Anyone can list the shares without a password, which helps an attacker map the host and find         
                    readable data.                                                                                       
       Fix          Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict     
                    anonymous = 2, map to guest = never).                                                                
       Reproduce    smbclient -N -L //127.0.0.21 -g                                                                      
+                   smbclient -L //127.0.0.21 -U guest% -g                                                               
 
-   MEDIUM   SMB-004  SMB guest session share listing   1 of 4 hosts
-    127.0.0.21:445/tcp
-      Observed     public, IPC$                                                                                         
-      Why          A guest session can list shares without a password, which helps an attacker map the host and find    
-                   readable data.                                                                                       
-      Fix          Disable null and guest access (Windows: RestrictAnonymous and the Guest account; Samba: restrict     
-                   anonymous = 2, map to guest = never).                                                                
-      Reproduce    smbclient -L //127.0.0.21 -U guest% -g                                                               
-
-   MEDIUM   TLS-002  Weak TLS cipher suites offered   1 of 4 hosts
-    4 hosts, same result
-      Observed     1. MEDIUM 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                     
-                   TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
-                   vulnerable to SWEET32 attack)                                                                        
-                   2. MEDIUM RC4 cipher suites offered: TLS_ECDHE_RSA_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5,       
-                   TLS_RSA_WITH_RC4_128_SHA (nmap: Broken cipher RC4 is deprecated by RFC 7465)                         
-                   3. LOW Cipher suites with MD5 integrity offered: TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses    
-                   MD5 for message integrity)                                                                           
-                   4. LOW Key exchange weaker than the certificate offered: nmap: Key exchange (dh 1024) of lower       
-                   strength than certificate key                                                                        
-      Why          1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                        
-                   2. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).                        
-                   3. MD5 is a broken hash and should not protect message integrity.                                    
-                   4. The key exchange is weaker than the certificate key, so it sets the real strength.                
-                   Rating: nmap ssl-enum-ciphers least strength D, raised here as MEDIUM.                               
-      127.0.0.21:110/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 110         
-                          127.0.0.21                                                                                    
-      127.0.0.21:143/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 143         
-                          127.0.0.21                                                                                    
-      127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 993         
-                          127.0.0.21                                                                                    
-      127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995         
-                          127.0.0.21                                                                                    
-    127.0.0.21:25/tcp  LOW
-      Observed     1. LOW 64-bit block cipher suites offered: TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA,                        
-                   TLS_DH_anon_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA,                              
-                   TLS_ECDH_anon_WITH_3DES_EDE_CBC_SHA, TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES   
-                   vulnerable to SWEET32 attack)                                                                        
-                   2. LOW Anonymous key exchange cipher suites offered: TLS_DH_anon_WITH_3DES_EDE_CBC_SHA,              
-                   TLS_DH_anon_WITH_AES_128_CBC_SHA, TLS_DH_anon_WITH_AES_256_CBC_SHA,                                  
-                   TLS_DH_anon_WITH_CAMELLIA_128_CBC_SHA, TLS_DH_anon_WITH_CAMELLIA_256_CBC_SHA (+10 more) (nmap:       
-                   Anonymous key exchange, score capped at F)                                                           
-                   3. LOW RC4 cipher suites offered: TLS_DH_anon_WITH_RC4_128_MD5, TLS_ECDHE_RSA_WITH_RC4_128_SHA,      
-                   TLS_ECDH_anon_WITH_RC4_128_SHA, TLS_RSA_WITH_RC4_128_MD5, TLS_RSA_WITH_RC4_128_SHA (nmap: Broken     
-                   cipher RC4 is deprecated by RFC 7465)                                                                
-                   4. LOW Cipher suites with MD5 integrity offered: TLS_DH_anon_WITH_RC4_128_MD5,                       
-                   TLS_RSA_WITH_RC4_128_MD5 (nmap: Ciphersuite uses MD5 for message integrity)                          
-      Why          1. 64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                        
-                   2. Anonymous suites do not authenticate the server, so anyone on the path can intercept.             
-                   3. RC4 has keystream biases that leak plaintext and is prohibited (RFC 7465).                        
-                   4. MD5 is a broken hash and should not protect message integrity.                                    
-                   Rating: nmap ssl-enum-ciphers least strength F, raised here as LOW.                                  
-                   LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak  
-                   TLS delivers the mail with no encryption at all.                                                     
-      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 25 127.0.0.21      
-    Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the          
-                 server's TLS configuration.                                                                            
-
-   MEDIUM   TLS-003  64-bit block cipher suites offered   1 of 4 hosts
-    127.0.0.21:443/tcp
-      Observed     TLS_DHE_RSA_WITH_3DES_EDE_CBC_SHA, TLS_ECDHE_RSA_WITH_3DES_EDE_CBC_SHA,                              
-                   TLS_RSA_WITH_3DES_EDE_CBC_SHA (nmap: 64-bit block cipher 3DES vulnerable to SWEET32 attack)          
-      Why          64-bit block ciphers such as 3DES are open to SWEET32 on long connections.                           
-                   Rating: nmap ssl-enum-ciphers least strength F, raised here as MEDIUM.                               
-      Fix          Remove the weak suites (anonymous, export, NULL, RC4, 3DES, MD5 and small DH groups) from the        
-                   server's TLS configuration.                                                                          
-      Reproduce    nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21     
-
-   MEDIUM   TLS-004  Weak TLS certificate key or signature   1 of 4 hosts
+   MEDIUM   TLS-002  Weak TLS certificate key or signature   1 of 4 hosts
     127.0.0.21:443/tcp
       Observed     1. MEDIUM TLS certificate key under 2048 bits: RSA 1024-bit key                                      
                    2. MEDIUM TLS certificate signed with SHA-1: signature sha1WithRSAEncryption                         
-      Why          1. Keys under 2048 bits are below current minimums and may be factorable.                            
-                   2. SHA-1 signatures can be forged with collision attacks.                                            
+      Why          TLS certificate key under 2048 bits: Keys under 2048 bits are below current minimums and may be      
+                   factorable.                                                                                          
+                   TLS certificate signed with SHA-1: SHA-1 signatures can be forged with collision attacks.            
       Fix          Reissue the certificate with an RSA key of 2048 bits or more (or ECDSA) and a SHA-256 signature.     
       Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21             
 
@@ -437,8 +416,8 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                    CVE-2020-8617; CVSS 5.9 (v3.1); EPSS 0.93; Metasploit auxiliary/dos/dns/bind_tsig_badtime            
                    (version-based, unconfirmed, distro backports possible)                                              
     127.0.0.21:53/tcp  nmap -Pn -sV -p 53 127.0.0.21                                                                    
-    127.0.0.21:53/udp  nmap -Pn -sV -p 53 127.0.0.21                                                                    
-                       searchsploit --cve CVE-2020-8617                                                                 
+    127.0.0.21:53/udp  nmap -Pn -sV -sU -p 53 127.0.0.21                                                                
+    Reproduce    searchsploit --cve CVE-2020-8617                                                                       
     Why          The reported version matches a CVE that CISA lists as exploited in the wild or that has a Metasploit   
                  module. The match is by version only and unconfirmed: confirm the version and patch level before       
                  reporting it.                                                                                          
@@ -449,8 +428,8 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
     Manual       Confirm the exact version and patch level on the host (package manager or vendor build): distros       
                  often backport fixes without changing the version string.                                              
 
-   LOW   TLS-006  Self-signed TLS certificate   4 of 4 hosts
-    3 hosts, same result
+   LOW   TLS-004  Self-signed TLS certificate   4 of 4 hosts
+    1 host, 3 services, same result
       Observed     subject and issuer commonName=mail.lab.test/organizationName=Lab Ltd                                 
       Why          Clients cannot verify the server, so they must trust it on first use or ignore warnings, which       
                    makes interception easier. LOW because it is common on internal services.                            
@@ -477,7 +456,7 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
       Reproduce    nmap -Pn -sV --script ssl-cert --script-args 'tls.servername=mail.lab' -p 443 127.0.0.21             
     Fix          Use a certificate from a trusted (internal or public) CA.                                              
 
-   LOW   TLS-005  Legacy SSL or TLS protocols offered   3 of 4 hosts, same result
+   LOW   TLS-003  Legacy SSL or TLS protocols offered   3 of 4 hosts, same result
     Observed     1. LOW TLS 1.0 offered: TLSv1.0 accepted                                                               
                  2. LOW TLS 1.1 offered: TLSv1.1 accepted                                                               
     127.0.0.2:443/tcp   nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=web.lab' -p 443 127.0.0.2  
@@ -494,8 +473,10 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
                         127.0.0.21                                                                                      
     127.0.0.21:995/tcp  nmap -Pn -sV --script ssl-enum-ciphers --script-args 'tls.servername=mail.lab' -p 995           
                         127.0.0.21                                                                                      
-    Why          1. TLS 1.0 is deprecated (RFC 8996).                                                                   
-                 2. TLS 1.1 is deprecated (RFC 8996).                                                                   
+    Why          TLS 1.0 offered: TLS 1.0 is deprecated (RFC 8996).                                                     
+                 TLS 1.1 offered: TLS 1.1 is deprecated (RFC 8996).                                                     
+                 LOW at most, because SMTP on port 25 falls back to plain text by design: a sender that refuses weak    
+                 TLS delivers the mail with no encryption at all.                                                       
     Fix          Offer TLS 1.2 and 1.3 only.                                                                            
 
    INFO   EXPOSE-003  SSH exposed to the internet   3 of 4 hosts, same result
@@ -549,7 +530,7 @@ Findings across 4 hosts   3 critical | 6 high | 17 medium | 2 low | 3 info | 3 m
       Manual       Run it only when the rules of engagement allow intrusive scripts.                                    
 
    OBSERVATION   SCOPE-001  Certificate names not in the scope   3 of 4 hosts
-    3 hosts, same result
+    1 host, 3 services, same result
       Observed     mail.lab.test                                                                                        
       127.0.0.21:25/tcp   nmap -Pn -sV --script ssl-cert -p 25 127.0.0.21                                               
       127.0.0.21:993/tcp  nmap -Pn -sV --script ssl-cert -p 993 127.0.0.21                                              
@@ -652,10 +633,10 @@ Shared infrastructure   1 group
 │ Findings              TLS-001 HIGH (all, same result)                                                                │
 │                       VER-003 HIGH (all, same result)                                                                │
 │                       VER-004 HIGH (all, same result)                                                                │
-│                       EOL-004 MED (all, same result)                                                                 │
+│                       EOL-001 MED (all, same result)                                                                 │
 │                       SSH-001 LOW (all, same result)                                                                 │
-│                       TLS-006 LOW (all, same result)                                                                 │
-│                       TLS-005 LOW (all, same result)                                                                 │
+│                       TLS-004 LOW (all, same result)                                                                 │
+│                       TLS-003 LOW (all, same result)                                                                 │
 │                       EXPOSE-003 INFO (all, same result)                                                             │
 │                       SCOPE-001 OBS (all, same result)                                                               │
 ╰──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯
@@ -665,7 +646,7 @@ Hosts   4 with open ports
 
 127.0.0.2  web.lab   Group 1
   Open          TCP 22, 443, 2024 | 1 UDP open|filtered                                                                 
-  Findings      TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-004 MED, SSH-001 LOW, TLS-006 LOW, TLS-005 LOW,           
+  Findings      TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-001 MED, SSH-001 LOW, TLS-004 LOW, TLS-003 LOW,           
                 EXPOSE-003 INFO, SCOPE-001 OBS                                                                          
   Not assessed  VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
     Port       Service      Version                                                                                     
@@ -676,7 +657,7 @@ Hosts   4 with open ports
 
 127.0.0.3  web.lab   Group 1
   Open          TCP 22, 443, 2024 | 1 UDP open|filtered                                                                 
-  Findings      TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-004 MED, SSH-001 LOW, TLS-006 LOW, TLS-005 LOW,           
+  Findings      TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-001 MED, SSH-001 LOW, TLS-004 LOW, TLS-003 LOW,           
                 EXPOSE-003 INFO, SCOPE-001 OBS                                                                          
   Not assessed  VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
     Port       Service      Version                                                                                     
@@ -687,8 +668,8 @@ Hosts   4 with open ports
 
 127.0.0.4  fs01.lab
   Open          TCP 21, 22, 2024, 6379, 8443 | 1 UDP open|filtered                                                      
-  Findings      REDIS-001 CRIT, TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-004 MED, SSH-001 MED, EXPOSE-002 MED,     
-                EOL-002 MED, FTP-001 MED, TLS-006 LOW, EXPOSE-003 INFO                                                  
+  Findings      REDIS-001 CRIT, TLS-001 HIGH, VER-003 HIGH, VER-004 HIGH, EOL-001 MED, SSH-001 MED, EXPOSE-002 MED,     
+                FTP-001 MED, TLS-004 LOW, EXPOSE-003 INFO                                                               
   Not assessed  VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
     Port       Service      Version                                                                                     
     ──────────────────────────────────────────────────────────────────────────────────────                              
@@ -701,12 +682,12 @@ Hosts   4 with open ports
 
 127.0.0.21  mail.lab
   Open          TCP 25, 53, 80, 110, 139, 143, 443, 445, 993, 995, 2024, 11211 | UDP 53, 123, 11211                     
-  Findings      VER-001 CRIT, VER-002 CRIT, EXPOSE-001 HIGH, MEMCACHED-001 HIGH, WEB-001 HIGH, EXPOSE-002 MED, DNS-001  
-                MED, EOL-001 MED, EOL-003 MED, MAIL-001 MED, SMB-001 MED, SMB-002 MED, SMB-003 MED, SMB-004 MED,        
-                TLS-002 MED, TLS-003 MED, TLS-004 MED, VER-005 MED, TLS-006 LOW, TLS-005 LOW, MAIL-002 INFO, NTP-001    
-                INFO, DNS-002 MAN, MAIL-003 MAN, NTP-002 MAN, SCOPE-001 OBS                                             
-  Not assessed  TLS-007 TLS on 110/tcp: nmap could not read the certificate                                             
-                TLS-007 TLS on 143/tcp: nmap could not read the certificate                                             
+  Findings      VER-001 CRIT, VER-002 CRIT, TLS-001 MED, EXPOSE-001 HIGH, MEMCACHED-001 HIGH, WEB-001 HIGH, EOL-001     
+                MED, EXPOSE-002 MED, DNS-001 MED, MAIL-001 MED, SMB-001 MED, SMB-002 MED, SMB-003 MED, TLS-002 MED,     
+                VER-005 MED, TLS-004 LOW, TLS-003 LOW, MAIL-002 INFO, NTP-001 INFO, DNS-002 MAN, MAIL-003 MAN, NTP-002  
+                MAN, SCOPE-001 OBS                                                                                      
+  Not assessed  TLS-005 TLS on 110/tcp: nmap could not read the certificate                                             
+                TLS-005 TLS on 143/tcp: nmap could not read the certificate                                             
                 VER-006 CVE check on 25/tcp: CVE check not possible: no version detected                                
                 VER-006 CVE check on 110/tcp: CVE check not possible: no version detected                               
                 VER-006 CVE check on 139/tcp: CVE check not possible: no version detected                               
@@ -716,7 +697,7 @@ Hosts   4 with open ports
                 VER-006 CVE check on 2024/tcp: CVE check not possible: no version detected                              
                 VER-006 CVE check on 123/udp: CVE check not possible: no version detected                               
     Port        Service       Version                                                                                   
-    ────────────────────────────────────────────────────────────────────────                                            
+    ───────────────────────────────────────────────────────────────────────                                             
     25/tcp      smtp          Postfix smtpd                                                                             
     53/tcp      domain        ISC BIND 9.10.3-P4 Ubuntu Linux                                                           
     80/tcp      http          Apache httpd 2.4.18                                                                       
@@ -728,7 +709,7 @@ Hosts   4 with open ports
     993/tcp     ssl/imaps     -                                                                                         
     995/tcp     ssl/pop3s     -                                                                                         
     2024/tcp    tcpwrapped    -                                                                                         
-    11211/tcp   memcached     Memcached 1.4.25 uptime 2354 seconds; Ubuntu                                              
+    11211/tcp   memcached     Memcached 1.4.25 uptime 741 seconds; Ubuntu                                               
     53/udp      domain        ISC BIND 9.10.3-P4 Ubuntu Linux                                                           
     123/udp     ntp           NTP v4 unsynchronized                                                                     
     11211/udp   memcached     Memcached 1.4.25 Ubuntu                                                                   
@@ -786,7 +767,7 @@ UDP open|filtered (3, not confirmed, not in the lists above)
 127.0.0.2:123/udp, 127.0.0.3:123/udp, 127.0.0.4:123/udp
 
 Not assessed
-TLS-007 TLS         Not assessed: nmap could not read the certificate (127.0.0.21:110/tcp, 127.0.0.21:143/tcp)          
+TLS-005 TLS         Not assessed: nmap could not read the certificate (127.0.0.21:110/tcp, 127.0.0.21:143/tcp)          
 VER-006 CVE check   Not assessed: CVE check not possible: no version detected (127.0.0.2:2024/tcp, 127.0.0.3:2024/tcp,  
                     127.0.0.4:2024/tcp, 127.0.0.21:25/tcp, 127.0.0.21:110/tcp, 127.0.0.21:139/tcp, 127.0.0.21:143/tcp,  
                     127.0.0.21:993/tcp, 127.0.0.21:995/tcp, 127.0.0.21:2024/tcp, 127.0.0.21:123/udp)                    

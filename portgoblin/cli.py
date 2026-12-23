@@ -17,7 +17,7 @@ from rich.markup import escape
 from portgoblin import TAGLINE, __version__
 from portgoblin.analysis import compare as comparing
 from portgoblin.analysis.compare import CompareError, Earlier
-from portgoblin.analysis.external import external_findings, ipv6_findings
+from portgoblin.analysis.external import external_findings, ipv6_findings, join_exposures
 from portgoblin.analysis.services import web_targets as find_web_targets
 from portgoblin.analysis.services import web_targets_text
 from portgoblin.analysis.versions import IntelResult, Sources, VersionIntel
@@ -265,7 +265,9 @@ def _scan_report(
     state = engine.state
     findings = (followups.findings if followups else []) + (intel.findings if intel else [])
     if state.options.mode is Mode.EXTERNAL:
-        findings += external_findings(result, intel.kev if intel else None)
+        findings = join_exposures(
+            findings + external_findings(result, intel.kev if intel else None)
+        )
     findings += ipv6_findings(state.ipv6, state.hostnames)
     return Report(
         source="scan",
@@ -677,13 +679,16 @@ def import_(
             findings += intel.findings
     if not internal:
         findings += external_findings(result, intel.kev if intel else None)
+    findings += followups.findings if followups else []
+    if not internal:
+        findings = join_exposures(findings)
     report = Report(
         source="import",
         mode=(Mode.INTERNAL if internal else Mode.EXTERNAL).value,
         max_rate=max_rate,
         imported_files=[str(f) for f in files],
         scan=result,
-        findings=findings + (followups.findings if followups else []),
+        findings=findings,
         tcp_scanned=any(p.protocol == "tcp" for h in result.hosts.values() for p in h.ports),
         udp_scanned=any(p.protocol == "udp" for h in result.hosts.values() for p in h.ports),
         checks_run=followups is not None,

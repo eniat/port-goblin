@@ -158,9 +158,9 @@ tmux new -s portgoblin
 
 - **CRITICAL:** anyone on the internet gets in with no credentials. For example an unauthenticated Docker API or Redis, VNC with no password, an open X11 server, IPMI cipher zero, a Java debug port, or a KEV-listed CVE with CVSS 9 or more.
 - **HIGH:** serious exposure that needs little or no effort. For example unauthenticated MongoDB, Elasticsearch, Memcached or etcd, Basic authentication over plain HTTP, SMB, NetBIOS, RPC or NFS reachable from the internet, rlogin or rsh, SSLv2 or SSLv3, anonymous or export TLS suites.
-- **MEDIUM:** a real weakness that needs a condition to exploit. For example a database, RDP, Telnet, WinRM or container API exposed, RDP without NLA, anonymous FTP or LDAP search, SNMP `public`, a firewall or hypervisor login page, mail logins offered without encryption, open DNS recursion, an expired or weak certificate, end-of-life software.
+- **MEDIUM:** a real weakness that needs a condition to exploit. For example a database, RDP, Telnet, WinRM, IPMI or container API exposed, RDP without NLA, anonymous FTP or LDAP search, SNMP `public`, a firewall or hypervisor login page, mail logins offered without encryption, open DNS recursion, an expired or weak certificate, end-of-life software.
 - **LOW:** hardening that matters. For example TLS 1.0 or 1.1, CBC or SHA-1 SSH algorithms, a self-signed certificate, SNMP reachable.
-- **INFO:** worth reporting, harmless alone. For example SSH reachable from the internet, NTLM host and domain names, rsync module names, an edge device and what identified it.
+- **INFO:** worth reporting, harmless alone. For example SSH reachable from the internet, NTLM host and domain names, rsync module names, no TLS forward secrecy, an edge device and what identified it.
 - **Other statuses:**
     - `MANUAL CHECK`: a possible issue PortGoblin deliberately did not confirm, with the steps to confirm it.
     - `OBSERVATION`: context, for example an address that may belong to a CDN.
@@ -169,8 +169,9 @@ tmux new -s portgoblin
 - **Raised levels:** some levels depend on what was seen, and "Why it matters" then says why:
     - anonymous FTP is HIGH when nmap marks part of it writeable (from the listing, nothing is written)
     - NFS is HIGH when an export allows any host
-    - an SMB null or guest share listing is HIGH when netexec reports READ or WRITE on a share other than `IPC$`
+    - an SMB share listing without a password is HIGH when netexec reports READ or WRITE on a share other than `IPC$`
 - **Lowered levels:** TLS problems on SMTP port 25 are LOW at most. Mail between servers falls back to plain text by design, so refusing weak TLS there can mean no encryption at all. "Why it matters" says so.
+- **One finding, one level:** a finding on several ports has the worst level and is counted once. When ports differ, each shows its own level.
 - **Tool ratings:** where a tool gives its own rating, "Why it matters" ends with it, for example "Rating: nmap ssl-enum-ciphers least strength F, raised here as HIGH."
 - **CVE levels** follow CVSS: 9 and over CRITICAL, 7 HIGH, 4 MEDIUM, anything lower LOW. With no score the result is a manual check.
 - Every finding rated LOW or worse, and every manual check, has a reproduce command that is safe to run as it is.
@@ -219,7 +220,7 @@ Overview   4 hosts with open ports, 8 findings
   ID           Finding                                        127.0.0.2   127.0.0.3   127.0.0.4   127.0.0.5
  ───────────────────────────────────────────────────────────────────────────────────────────────────────────
   REDIS-001    Unauthenticated Redis                              ·           ·          CRIT         ·
-  TLS-001      Anonymous key exchange cipher suites offered       ·           ·          HIGH         ·
+  TLS-001      Weak TLS cipher suites offered                     ·           ·          HIGH         ·
   SSH-001      Weak SSH algorithms offered                       LOW         LOW         MED          ·
   EXPOSE-001   Database service exposed to the internet           ·           ·          MED          ·
   FTP-001      Anonymous FTP login allowed                        ·           ·          MED          ·
@@ -299,7 +300,7 @@ A range such as `3.X - 4.X` is never used as a version.
 Results:
 
 - Services with a KEV-listed CVE or a Metasploit module become VER findings at the CVSS band of the worst such CVE.
-- End-of-life releases become EOL findings at MEDIUM.
+- End-of-life releases become one EOL finding at MEDIUM, with a line, Fix link and Markdown row per product and release.
 - Services with a newer release and no VER or EOL finding are listed in one MANUAL CHECK finding, `Outdated services`. Distros backport fixes without changing the version, so confirm the installed package first.
 - Everything else is in the Vulnerable versions table, with every CVE under `--verbose`. Its Latest column shows each latest release with its date and source, for example `10.6p2 (2026-07-01, GitHub openssh/openssh-portable)` or `8.12.2 (<date>, endoflife.date)`.
 - A newer upstream release does not prove the installed package is unpatched: distro builds such as `8.9p1 Ubuntu-3ubuntu0.10` carry backported fixes. Only the first word of a version is compared, in the vendor's own format (9.6p1 is older than 9.9p1).
@@ -357,7 +358,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --no-intel --save results.txt
 
 - These lookups follow your proxy settings. Traffic to the client's hosts does not.
 - Results are cached for 24 hours in `~/.cache/portgoblin`.
-- **Edge devices** (FortiGate, NetScaler, Ivanti and so on) rarely give a version. PortGoblin then shows how many CVEs CISA KEV lists for the product, and the newest, as a manual check that says the version is not known. See [Checks: Edge devices](checks.md#edge-devices).
+- **Edge devices** (FortiGate, NetScaler, Ivanti and so on) rarely give a version. PortGoblin then shows what identified the device, how many CVEs CISA KEV lists for the product, and the newest, as a manual check that says the version is not known. See [Checks: Edge devices](checks.md#edge-devices).
 - **Limitations:**
     - nmap reports most recent Samba releases as `4.6.2`, which is a guess from the protocol. Confirm a Samba 4.6.2 result before reporting it.
     - Where neither endoflife.date nor `latest_sources.toml` covers a product, Latest is Unknown. IIS, FileZilla Server and IBM Db2 have no release list PortGoblin can read; see [Checks: Latest versions](checks.md#latest-versions).
@@ -405,6 +406,7 @@ sudo "$(command -v portgoblin)" scan -f scope.txt --compare last-time.json --sav
 - `--compare` takes a PortGoblin `--json` file, from 0.1.1 or later, and works on `scan`, `import` and `resume`. The comparison is in the terminal, `--save`, `--json` and `--html`.
 - **Ports:** new, closed, changed (another product or version) and not checked.
 - **Findings:** new, fixed, still present and not checked. They are matched on host, port and check key, never on the finding ID. Where one check raised several findings on a port, the title has to match too. A changed level is noted, for example `was HIGH`.
+- **Files from 0.1.4 and earlier:** titles and check keys that changed in 0.1.5 are matched, so an unchanged host has nothing new and nothing fixed against a 0.1.4 file. See [Checks: Grouping](checks.md#grouping).
 - **Not checked is never fixed:** a host or port that was not scanned or did not answer this time, a check that did not run, a lookup that failed and a version finding whose service still has the same version are all `not checked`, with the reason.
 - A port that a firewall now drops does not answer, so it is `not checked` (`port did not answer (filtered)`). Only a port that answers as closed is `closed`.
 - It warns when the scope, mode, options or PortGoblin version differ between the two scans. Files from 0.1.3 and earlier do not record their options.

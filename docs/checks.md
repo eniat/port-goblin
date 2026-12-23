@@ -14,8 +14,8 @@ They run after the scan, one host at a time. All NSE scripts a host needs are ba
 | IKE VPN (500/udp) | IKE: IKE VPN identified, INFO, with the vendor ID. IKE aggressive mode not tested, MANUAL CHECK with the `ike-scan` command. | Needs root. Tested against nmap's example output only. |
 | FTP (21, 990) | FTP: Anonymous FTP login allowed, MEDIUM, or HIGH when nmap marks anything writeable. Top-level names only. | No output is read as "anonymous refused". |
 | SSH | SSH: Weak SSH algorithms offered, grouped: `none` cipher or MAC HIGH; RC4 and the 1024-bit group1 key exchange MEDIUM; 64-bit block ciphers, CBC, SHA-1 key exchange, MD5 and 96-bit MACs, `ssh-dss` and `ssh-rsa` LOW. Host keys are collected for Shared infrastructure. | `hmac-sha1` and `umac-64` are OpenSSH defaults and are not flagged. Terrapin (CVE-2023-48795) is left to version intelligence. |
-| SMB (445, 139) | SMB: SMB signing weaknesses, grouped, each MEDIUM. SMBv1 enabled, MEDIUM. SMB null or guest session share listing, MEDIUM, or HIGH with READ or WRITE on a share other than `IPC$`. SMB null or guest session accepted (listing refused), LOW. | netexec is only used if its `--help` lists `--file-write-check`: those builds check write access from ACLs and create nothing. Otherwise `smbclient` lists names only, so it never raises to HIGH. `smb-security-mode` logs in as guest, which is part of the script. |
-| RDP (3389) | RDP: RDP without NLA, MEDIUM. RDP discloses host and domain names, INFO. | Tested against nmap's example output only. |
+| SMB (445, 139) | SMB: SMB signing weaknesses, grouped, each MEDIUM. SMBv1 enabled, MEDIUM. SMB shares listed without a password, MEDIUM, or HIGH with READ or WRITE on a share other than `IPC$`. SMB null or guest session accepted (listing refused), LOW. Both have a line per session type, and a port with both only has the first. | netexec is only used if its `--help` lists `--file-write-check`: those builds check write access from ACLs and create nothing. Otherwise `smbclient` lists names only, so it never raises to HIGH. `smb-security-mode` logs in as guest, which is part of the script. |
+| RDP (3389) | RDP: RDP without NLA, MEDIUM. NTLM: NTLM discloses host and domain names, INFO, with RDP as the service. | Tested against nmap's example output only. |
 | SNMP (161/udp, open only) | SNMP: SNMP community public readable, MEDIUM, with the sysDescr. | Needs root. |
 | NFS (111) | NFS: NFS exports visible, MEDIUM, or HIGH when an export allows any host. | Mounting is never attempted. Tested against nmap's example output only. |
 | LDAP (389, 636, 3268, 3269) | LDAP: LDAP anonymous search allowed, MEDIUM. LDAP naming contexts readable, OBSERVATION. | |
@@ -28,10 +28,10 @@ They run after the scan, one host at a time. All NSE scripts a host needs are ba
 | rsync (873) | RSYNC: rsync modules listed, INFO. Module list not confirmed, MANUAL CHECK. | nmap 7.94 cannot read the greeting of rsync 3.2 and later, so PortGoblin then gives the manual `rsync rsync://host/` command. |
 | VNC (5900-5910) | VNC: VNC with no authentication, CRITICAL. | |
 | X11 (6000-6009) | X11: Open X11 server, CRITICAL. | |
-| IPMI (623/udp) | IPMI: IPMI cipher zero accepted, CRITICAL. IPMI exposed, LOW. | Needs root. Tested against nmap's example output only. |
+| IPMI (623/udp) | IPMI: IPMI cipher zero accepted, CRITICAL. IPMI exposed, LOW, or MEDIUM in external mode. | Needs root. Tested against nmap's example output only. |
 | Telnet, rlogin, rsh, rexec | CLEAR: Telnet exposed, MEDIUM. rlogin, rsh or rexec exposed, HIGH. | Presence only, no login attempts. |
 | TFTP (69/udp) | CLEAR: TFTP exposed, MEDIUM. TFTP possibly exposed (`open\|filtered`), MANUAL CHECK. | No files are requested. |
-| TLS (any TLS port, and SMTP, IMAP, POP3 and FTP with STARTTLS) | TLS, grouped per host and port: SSLv2 and SSLv3 HIGH, TLS 1.0 and 1.1 LOW. Ciphers by nmap's warning: anonymous and export HIGH; RC4, 64-bit block (SWEET32) and CBC in SSLv3 MEDIUM; MD5 integrity, weak key exchange and no forward secrecy LOW; with no warning, nmap's least strength (F HIGH, D or E MEDIUM, C LOW). Expired certificate MEDIUM. Self-signed LOW. Key under 2048 bits or MD5 or SHA-1 signature MEDIUM. | nmap 7.94 grades TLS 1.0 CBC suites "A", so protocols are checked separately from grades. The certificate is read from nmap's XML, which has the issuer, key and signature even when the text leaves them out. If any of them cannot be read the result is NOT ASSESSED. SMTP on port 25 is LOW at most, because it falls back to plain text by design. |
+| TLS (any TLS port, and SMTP, IMAP, POP3 and FTP with STARTTLS) | TLS, grouped per host and port: SSLv2 and SSLv3 HIGH (with CBC suites, SSLv3 is named as open to POODLE), TLS 1.0 and 1.1 LOW. Ciphers by nmap's warning: anonymous and export HIGH; RC4 and 64-bit block (SWEET32) MEDIUM; MD5 integrity and weak key exchange LOW; no forward secrecy INFO; with no warning, nmap's least strength (F HIGH, D or E MEDIUM, C LOW). Expired certificate MEDIUM. Self-signed LOW. Key under 2048 bits or MD5 or SHA-1 signature MEDIUM. | nmap 7.94 grades TLS 1.0 CBC suites "A", so protocols are checked separately from grades. The certificate is read from nmap's XML, which has the issuer, key and signature even when the text leaves them out. If any of them cannot be read the result is NOT ASSESSED. SMTP on port 25 is LOW at most, because it falls back to plain text by design. |
 
 ### Read from service detection
 
@@ -49,7 +49,9 @@ nmap's default scripts already ran in service detection. These findings only rea
 
 ## Exposure findings
 
-In external mode (the default), every confirmed open port of these kinds is an EXPOSE finding. They sit alongside the check findings: an unauthenticated Redis is REDIS CRITICAL and also EXPOSE MEDIUM.
+In external mode (the default), every confirmed open port of these kinds is an EXPOSE finding. They sit alongside findings that prove a different problem: an unauthenticated Redis is REDIS CRITICAL and also EXPOSE MEDIUM, because the port should still be closed once it has a password.
+
+Telnet exposed, rlogin, rsh or rexec exposed, IPMI exposed, and Java RMI or AJP exposed only say that the service is there. In external mode those findings also say that the port is reachable from the internet, give the firewall fix and take the higher of the two levels, and EXPOSE leaves the port out. If the check did not run or raised nothing, EXPOSE lists the port.
 
 | Title | Level | Services |
 |---|---|---|
@@ -77,23 +79,40 @@ In external mode, VPN gateways, firewalls, mail front ends and hypervisors are i
 
 | Title | Level | When |
 |---|---|---|
-| EDGE: Edge device identified | INFO | Always, with what matched |
+| EDGE: Edge device identified | INFO | With what matched, unless the version finding below is raised for the device |
 | EXPOSE: Management interface exposed to the internet | MEDIUM | An admin login is reachable: ESXi, vCenter or a firewall's admin page |
-| EDGE: Edge device version not known | MANUAL CHECK | With version intelligence on: how many CVEs CISA KEV lists for the product and the newest. It never says the device is vulnerable. |
+| EDGE: Edge device version not known | MANUAL CHECK | With version intelligence on: what matched, how many CVEs CISA KEV lists for the product and the newest. It never says the device is vulnerable. |
 
 Fix links the vendor's security advisories, because firmware downloads need a login.
 
-## Grouping on one host and port
+## Grouping
 
-Where several problems of one kind hit the same host and port, they become one finding at the worst level, with one numbered line per problem and its level. A single problem keeps its own title.
+Problems of one kind are one finding, on every port and host that has any of them:
 
-| Kind | Group title | Single-problem titles |
+- Each host and port has one numbered line per problem, with its level and name: `203.0.113.10:443: 1. LOW TLS 1.0 offered: TLSv1.0 accepted`. A single problem has one too.
+- The finding takes the worst level. When ports differ, each shows its own.
+- Why and Fix cover every problem listed, each by name.
+- OK results use the same title.
+
+| Kind | Title | Problems |
 |---|---|---|
 | SMB signing | SMB signing weaknesses | SMB signing not required, SMB signing disabled, SMBv1 signing not required, SMBv1 signing disabled |
 | SSH algorithms | Weak SSH algorithms offered | SSH none cipher offered, SSH none MAC offered, SSH RC4 ciphers offered, SSH 1024-bit group key exchange offered, SSH 64-bit block ciphers offered, SSH CBC mode ciphers offered, SSH SHA-1 key exchange offered, SSH MD5 MACs offered, SSH 96-bit MACs offered, SSH DSA host key offered, SSH RSA SHA-1 host key signature offered |
 | TLS protocols | Legacy SSL or TLS protocols offered | SSLv2 offered, SSLv3 offered, TLS 1.0 offered, TLS 1.1 offered |
-| TLS ciphers | Weak TLS cipher suites offered | Anonymous key exchange cipher suites offered, Export cipher suites offered, RC4 cipher suites offered, 64-bit block cipher suites offered, CBC cipher suites in SSLv3, Cipher suites with MD5 integrity offered, Key exchange weaker than the certificate offered, No forward secrecy, Cipher suites graded C/D/E/F by nmap offered |
+| TLS ciphers | Weak TLS cipher suites offered | Anonymous key exchange cipher suites offered, Export cipher suites offered, RC4 cipher suites offered, 64-bit block cipher suites offered, Cipher suites with MD5 integrity offered, Key exchange weaker than the certificate offered, No forward secrecy, Cipher suites graded C/D/E/F by nmap offered |
 | TLS certificate key and signature | Weak TLS certificate key or signature | TLS certificate key under 2048 bits, TLS certificate signed with MD5, TLS certificate signed with SHA-1 |
+
+Up to 0.1.4 a single problem was the title. These also changed in 0.1.5:
+
+| Up to 0.1.4 | Now |
+|---|---|
+| SMB null session share listing, SMB guest session share listing | SMB shares listed without a password |
+| SMB null session accepted, SMB guest session accepted | SMB null or guest session accepted |
+| RDP discloses host and domain names (`RDP`) | NTLM discloses host and domain names (`NTLM`) |
+| CBC cipher suites in SSLv3 | Legacy SSL or TLS protocols offered, on the SSLv3 line |
+| End-of-life software: Redis 7.0 ended 2024-07-29 | End-of-life software |
+
+`--compare` matches the old titles and check keys to these.
 
 ## Latest versions
 
@@ -143,5 +162,6 @@ Drop a file into `portgoblin/checks/`. The engine does not need editing.
 - `DirectCheck`: implement `matches(port)` and `async run(ctx, host, ports)`, using `ctx.run_tool(...)` or `ctx.http_get(...)` so every request lands in the check log.
 - Set `prefix` (for example `SMB`).
 - Return `Finding` objects (the `finding()` helper). Use the same title for the same problem on every host, so the multi-host layout shows it once. Every finding rated LOW or worse, and every manual check, needs a reproduce command. Start each Observed line with `host:port: ` so each host keeps its own lines.
-- For several problems of one kind on one host and port, build `Problem` objects and call `grouped_finding()`.
+- For problems of one kind on one host and port, build `Problem` objects and call `grouped_finding()`, also when there is only one. Never put a count or a level in a title.
+- When a title or check ID changes, add the old one to `portgoblin/analysis/renamed.py`, so `--compare` still matches earlier files.
 - New scripts must be added to `nse.allowlist`. A test fails if a check uses a script that is not on it.

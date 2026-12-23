@@ -19,7 +19,18 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import ClassVar, Protocol
 
-from portgoblin.core.models import ORDER, CheckRecord, Finding, Host, Port, Status, worst
+from portgoblin.core.models import (
+    ORDER,
+    RATING,
+    CheckRecord,
+    Finding,
+    Host,
+    Port,
+    Reason,
+    Status,
+    named,
+    worst,
+)
 
 NSEDOC = "https://nmap.org/nsedoc/scripts/{}.html"
 
@@ -230,42 +241,29 @@ def grouped_finding(
 ) -> Finding:
     """One finding for every problem of a kind on one host and port, at the worst level.
 
-    A single problem keeps its own title. Several become group_title, with one numbered line
+    The title is always group_title, however many problems there are, with one numbered line
     per problem and its level. Observed lines start with the target so grouping across hosts
     keeps each host's lines. rating ends "Why it matters" (the tool's own rating)."""
     problems = sorted(problems, key=lambda p: ORDER.index(p.level))
     level = worst([p.level for p in problems])
-    unique_fixes = list(dict.fromkeys(p.fix for p in problems if p.fix))
-    if len(problems) == 1:
-        only = problems[0]
-        title, observed, why = only.title, f"{target}: {only.detail}", only.why
-        fixes = unique_fixes
-    else:
-        title = group_title
-        observed = "\n".join(
-            f"{target}: {n}. {p.level.name} {p.title}: {p.detail}"
-            for n, p in enumerate(problems, start=1)
-        )
-        unique_whys = list(dict.fromkeys(p.why for p in problems))
-        if len(unique_whys) == 1:
-            why = unique_whys[0]
-        else:
-            why = "\n".join(f"{n}. {p.why}" for n, p in enumerate(problems, start=1))
-        if len(unique_fixes) <= 1:
-            fixes = unique_fixes
-        else:
-            fixes = [f"{n}. {p.fix}" for n, p in enumerate(problems, start=1) if p.fix]
+    why = named([(p.title, p.why) for p in problems])
     if rating:
-        why += f"\nRating: {rating}, raised here as {level.name}."
-    return finding(
+        why += f"\n{RATING}{rating}, raised here as {level.name}."
+    fixes = [(p.title, p.fix) for p in problems if p.fix]
+    grouped = finding(
         prefix,
         check,
-        title,
+        group_title,
         level,
         [target],
         why,
-        observed=observed,
-        fix="\n".join(fixes) or None,
+        observed="\n".join(
+            f"{target}: {n}. {p.level.name} {p.title}: {p.detail}"
+            for n, p in enumerate(problems, start=1)
+        ),
+        fix=named(fixes) if fixes else None,
         reproduce=reproduce,
         refs=refs,
     )
+    grouped.reasons = [Reason(name=p.title, why=p.why, fix=p.fix) for p in problems]
+    return grouped

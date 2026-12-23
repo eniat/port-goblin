@@ -356,20 +356,28 @@ def _udp(target: str) -> str:
     return "sudo nmap -Pn -sU -sV" if target.endswith("/udp") else "nmap -Pn -sV"
 
 
-def edge_findings(matches: list[EdgeMatch]) -> list[Finding]:
+TARGETED = (
+    "VPN gateways, firewalls and similar devices face the internet by design and are often the "
+    "first thing attacked when a new vulnerability is published."
+)
+
+
+def edge_findings(matches: list[EdgeMatch], kev: KevCatalogue | None = None) -> list[Finding]:
+    """One finding per device: "Edge device version not known" when there are known exploited
+    CVEs to check it against, else "Edge device identified". A reachable management login is a
+    finding of its own."""
     out: list[Finding] = []
     for match in matches:
         name = match.device.name
         ports = list(match.targets)
-        out.append(
+        out += kev_findings([match], kev) or [
             finding(
                 "EDGE",
                 "edge-device",
                 "Edge device identified",
                 Status.INFO,
                 list(match.targets.values()),
-                "VPN gateways, firewalls and similar devices face the internet by design and are "
-                "often the first thing attacked when a new vulnerability is published.",
+                TARGETED,
                 observed="\n".join(
                     f"{match.targets[p]}: {name}: {', '.join(match.signs[p])}" for p in ports
                 ),
@@ -377,7 +385,7 @@ def edge_findings(matches: list[EdgeMatch]) -> list[Finding]:
                 f"advisories: {match.device.advisories}",
                 reproduce=[f"{_udp(match.targets[p])} -sC -p {p} {match.host}" for p in ports],
             )
-        )
+        ]
         if match.admin:
             out.append(
                 finding(
@@ -436,10 +444,13 @@ def kev_findings(matches: list[EdgeMatch], kev: KevCatalogue | None) -> list[Fin
                 "Edge device version not known",
                 Status.MANUAL_CHECK,
                 targets,
-                "CISA lists vulnerabilities in this product that attackers have used. The scan "
-                "does not show which version is installed, so this does not say the device is "
-                "affected.",
-                observed="\n".join(f"{t}: {name}: version not known; {known}" for t in targets),
+                f"{TARGETED} CISA lists vulnerabilities in this product that attackers have "
+                "used. The scan does not show which version is installed, so this does not say "
+                "the device is affected.",
+                observed="\n".join(
+                    f"{t}: {name}: {', '.join(match.signs[p])}; version not known; {known}"
+                    for p, t in match.targets.items()
+                ),
                 fix=f"{name}: check the installed version against the vendor's security "
                 f"advisories: {match.device.advisories}",
                 reproduce=[

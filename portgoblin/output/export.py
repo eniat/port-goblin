@@ -11,7 +11,8 @@ import hashlib
 import html
 import json
 import re
-from dataclasses import dataclass, field
+from collections import Counter
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 
 from rich.style import Style
@@ -21,8 +22,19 @@ from portgoblin import __version__
 from portgoblin.analysis import estate as est
 from portgoblin.analysis.compare import FINDING_CHANGES, PORT_CHANGES
 from portgoblin.analysis.quick_wins import sections
+from portgoblin.analysis.renamed import check_key
 from portgoblin.analysis.services import page_title, server_header, web_label
-from portgoblin.core.models import ORDER, Host, Report, Status, VersionRow, ip_sort_key
+from portgoblin.core.models import (
+    ORDER,
+    Host,
+    Report,
+    Status,
+    VersionRow,
+    bucket,
+    ip_sort_key,
+    merge_markdown,
+    worst,
+)
 from portgoblin.output import markdown
 from portgoblin.output.estate import cert_summary
 from portgoblin.output.terminal import (
@@ -72,8 +84,7 @@ def stable_key(prefix: str, check: str, title: str, status: Status) -> str:
         if title == "Outdated services":
             return "version-intelligence/outdated-services"
         return "version-intelligence/kev-or-metasploit"
-    slug = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")
-    return f"{check.replace(' ', '-')}/{slug}"
+    return check_key(check, title)
 
 
 # The results, one instance per finding per host:port
@@ -107,40 +118,24 @@ class Results:
         return [i for i in self.instances if not i.entry.target]
 
 
-def _merge(entries: list[est.Entry]) -> list[est.Entry]:
-    """One entry per target and level: checks can report one host:port twice."""
-    merged: dict[tuple[str, Status], est.Entry] = {}
-    for entry in entries:
-        key = (entry.target, entry.status)
-        if key not in merged:
-            merged[key] = entry
-            continue
-        kept = merged[key]
-        for name in ("observed", "reproduce", "manual", "references"):
-            items = getattr(kept, name)
-            items.extend(x for x in getattr(entry, name) if x not in items)
-        kept.markdown = kept.markdown or entry.markdown
-    return list(merged.values())
-
-
 def collect(report: Report) -> Results:
     """Every finding with the ID the terminal shows for it.
 
-    Several hosts: the run-wide IDs of the multi-host layout. One host: the per-level IDs
-    of the single host layout, which can give one title two IDs at two levels."""
+    Several hosts: the run-wide IDs of the multi-host layout. One host: the IDs of the single
+    host layout, which numbers in its own order."""
     items = est.build_findings(report)
     multi = est.is_multi_host(report)
     single_ids = {
-        (f.prefix, f.title, f.status): f.finding_id for f in sections(report.findings).all
+        (f.prefix, f.title, bucket(f.status)): f.finding_id for f in sections(report.findings).all
     }
     results = Results(report, items, multi=multi)
     for item in est.ordered(items):
-        item.entries = _merge(item.entries)
+        item.entries = est.merge_entries(item.entries)
         for entry in item.entries:
             finding_id = (
                 item.finding_id
                 if multi
-                else single_ids.get((item.prefix, item.title, entry.status), item.finding_id)
+                else single_ids.get((item.prefix, item.title, item.bucket), item.finding_id)
             )
             results.instances.append(Instance(item, entry, finding_id))
     return results
@@ -151,15 +146,11 @@ def _sort(instances: list[Instance]) -> list[Instance]:
 
 
 def counts(instances: list[Instance]) -> dict[Status, int]:
-    """Per level, how many findings (one per ID, however many ports it is on)."""
-    seen: set[tuple[str, Status]] = set()
-    out: dict[Status, int] = {}
+    """Per level, how many findings: one per ID at its worst level, however many ports."""
+    levels: dict[str, list[Status]] = {}
     for instance in instances:
-        key = (instance.finding_id, instance.status)
-        if key not in seen:
-            seen.add(key)
-            out[instance.status] = out.get(instance.status, 0) + 1
-    return out
+        levels.setdefault(instance.finding_id, []).append(instance.status)
+    return dict(Counter(worst(found) for found in levels.values()))
 
 
 # JSON
@@ -781,6 +772,10 @@ def _group(item: est.EstateFinding, total: int, index_of: dict[str, int]) -> str
     differ = [
         n for n in ("observed", "why", "fix", "reproduce", "markdown", "manual") if n not in same
     ]
+    if "markdown" in differ:  # one finding is one table to paste
+        differ.remove("markdown")
+        same.append("markdown")
+        first = replace(first, markdown=merge_markdown([e.markdown for e in entries]))
     above = _dl(_rows(first, tuple(n for n in same if n in ABOVE)))
     below = _dl(_rows(first, tuple(n for n in same if n not in ABOVE)))
     blocks = []

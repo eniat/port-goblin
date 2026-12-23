@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import ipaddress
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from portgoblin.core.models import (
     ORDER,
@@ -20,7 +20,10 @@ from portgoblin.core.models import (
     Report,
     Script,
     Status,
+    bucket,
     ip_sort_key,
+    merge_markdown,
+    merge_text,
     worst,
 )
 
@@ -45,6 +48,7 @@ class Entry:
     manual: list[str]
     references: list[str]
     markdown: str | None = None
+    sources: list[Finding] = field(default_factory=list)  # the findings it was made from
 
     def result(self) -> tuple:
         """What the host observed, for "same result" comparisons."""
@@ -119,12 +123,34 @@ def _own_lines(observed: str | None, target: str, all_targets: list[str]) -> lis
     return lines
 
 
-def _bucket(status: Status) -> str:
-    if status is Status.OK:
-        return "ok"
-    if status is Status.NOT_ASSESSED:
-        return "not_assessed"
-    return "finding"
+def merge_entries(entries: list[Entry]) -> list[Entry]:
+    """One entry per target, at its worst level: two findings with one title can name the same
+    port (two devices behind one address)."""
+    by_target: dict[str, list[Entry]] = {}
+    for entry in entries:
+        by_target.setdefault(entry.target, []).append(entry)
+    return [_merge(group) if len(group) > 1 else group[0] for group in by_target.values()]
+
+
+def _merge(entries: list[Entry]) -> Entry:
+    why, fix = combined(entries)
+    return replace(
+        entries[0],
+        status=worst([e.status for e in entries]),
+        observed=list(dict.fromkeys(line for e in entries for line in e.observed)),
+        why=why,
+        fix=fix,
+        reproduce=list(dict.fromkeys(c for e in entries for c in e.reproduce)),
+        manual=list(dict.fromkeys(s for e in entries for s in e.manual)),
+        references=list(dict.fromkeys(r for e in entries for r in e.references)),
+        markdown=merge_markdown([e.markdown for e in entries]),
+        sources=[s for e in entries for s in e.sources],
+    )
+
+
+def combined(entries: list[Entry]) -> tuple[str, str | None]:
+    """(why, fix) for entries shown together, with the text of every problem on any of them."""
+    return merge_text([(e.target, source) for e in entries for source in e.sources])
 
 
 def build_findings(report: Report) -> list[EstateFinding]:
@@ -132,15 +158,13 @@ def build_findings(report: Report) -> list[EstateFinding]:
     one entry per host:port, numbered across the run."""
     found: dict[tuple[str, str, str], EstateFinding] = {}
     for finding in report.findings:
-        key = (finding.prefix, finding.title, _bucket(finding.status))
+        key = (finding.prefix, finding.title, bucket(finding.status))
         item = found.setdefault(
             key, EstateFinding(finding.prefix, finding.title, key[2], finding.check)
         )
         targets = finding.hosts or [""]
         for target in targets:
-            reproduce = [c for c in finding.reproduce if not target or _mentions(c, target)]
-            if not reproduce:
-                reproduce = list(finding.reproduce)
+            reproduce = _own_commands(finding, target)
             item.entries.append(
                 Entry(
                     target=target,
@@ -154,11 +178,35 @@ def build_findings(report: Report) -> list[EstateFinding]:
                     manual=list(finding.manual_steps),
                     references=list(finding.references),
                     markdown=finding.markdown,
+                    sources=[finding],
                 )
             )
     findings = list(found.values())
+    for item in findings:
+        if item.bucket != "not_assessed":  # each reason is listed there
+            item.entries = merge_entries(item.entries)
     assign_run_ids(findings)
     return findings
+
+
+def _own_commands(finding: Finding, target: str) -> list[str]:
+    """The reproduce commands for one target and those that name no host (searchsploit), or
+    all of them when none names it."""
+    port = target.removesuffix("/udp")
+    if not target or not any(_mentions(c, port) for c in finding.reproduce):
+        return list(finding.reproduce)
+    hosts = {_target_address(t) for t in finding.hosts}
+    commands = [
+        c
+        for c in finding.reproduce
+        if _mentions(c, port) or not any(_mentions(c, host) for host in hosts)
+    ]
+    if f"{port}/udp" in finding.hosts:  # the same port can be there over TCP too
+        udp = target.endswith("/udp")
+        other = [c for c in commands if c.startswith(("nmap", "sudo")) and (" -sU" in c) != udp]
+        if len(other) < len(commands):
+            commands = [c for c in commands if c not in other]
+    return commands or list(finding.reproduce)
 
 
 def _mentions(command: str, target: str) -> bool:
@@ -486,26 +534,3 @@ def build_estate(report: Report) -> Estate:
     findings = build_findings(report)
     addresses = [h.address for h in hosts]
     return Estate(hosts, findings, find_shared(report, hosts), quiet_hosts(report, addresses))
-
-
-def finding_from(item: EstateFinding) -> Finding:
-    """The run-wide finding as one Finding, for exports."""
-    first = item.entries[0]
-    return Finding(
-        prefix=item.prefix,
-        check=item.check,
-        title=item.title,
-        status=item.status,
-        hosts=[e.target for e in item.entries if e.target],
-        observed="\n".join(
-            f"{e.target}: {line}" if e.target else line for e in item.entries for line in e.observed
-        )
-        or None,
-        why_it_matters=first.why,
-        remediation=first.fix,
-        reproduce=list(dict.fromkeys(c for e in item.entries for c in e.reproduce)),
-        manual_steps=list(dict.fromkeys(s for e in item.entries for s in e.manual)),
-        references=list(dict.fromkeys(r for e in item.entries for r in e.references)),
-        finding_id=item.finding_id,
-        markdown=first.markdown,
-    )

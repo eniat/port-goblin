@@ -16,7 +16,6 @@ from portgoblin.checks.base import (
     nsedoc,
     service_name,
 )
-from portgoblin.checks.rdp import INFO_KEYS
 from portgoblin.core.models import Finding, Host, Port, Status
 
 NTLM_SCRIPTS = {
@@ -27,13 +26,46 @@ NTLM_SCRIPTS = {
     "ms-sql-ntlm-info": "MSSQL",
     "telnet-ntlm-info": "Telnet",
 }
-NTLM_KEYS = (*INFO_KEYS, "NetBIOS_Computer_Name")
+NTLM_KEYS = (
+    "Target_Name",
+    "NetBIOS_Domain_Name",
+    "NetBIOS_Computer_Name",
+    "DNS_Domain_Name",
+    "DNS_Computer_Name",
+    "Product_Version",
+)
 BASIC_AUTH = re.compile(r"^\s*Basic\b\s*(.*)$", re.MULTILINE | re.IGNORECASE)
 
 
 def _output(port: Port, script_id: str) -> str:
     script = port.script(script_id)
     return script.output if script else ""
+
+
+def ntlm_finding(host: Host, port: Port, script: str, service: str, output: str) -> Finding | None:
+    """What an NTLM challenge gave away, for any service that sent one."""
+    values = {}
+    for line in output.splitlines():
+        key, _, value = line.strip().partition(":")
+        if key in NTLM_KEYS and value.strip():
+            values[key] = value.strip()
+    if not values:
+        return None
+    target = hp(host, port)
+    return finding(
+        "NTLM",
+        "ntlm-info",
+        "NTLM discloses host and domain names",
+        Status.INFO,
+        [target],
+        "The NTLM challenge gives domain, host name and Windows build to anyone "
+        "who connects. Useful for password spraying and phishing.",
+        observed=f"{target}: {service}: " + ", ".join(f"{k}={v}" for k, v in values.items()),
+        fix="Turn NTLM authentication off on internet-facing services, or put them "
+        "behind a VPN.",
+        reproduce=[nmap_repro(host, [port], [script])],
+        refs=[nsedoc(script)],
+    )
 
 
 class NtlmInfo(ScriptCheck):
@@ -46,35 +78,11 @@ class NtlmInfo(ScriptCheck):
         return any(_output(port, script) for script in NTLM_SCRIPTS)
 
     def evaluate(self, host: Host, ports: list[Port], results: ScriptResults) -> list[Finding]:
-        out: list[Finding] = []
+        found = []
         for port in ports:
             script, service = next((s, n) for s, n in NTLM_SCRIPTS.items() if _output(port, s))
-            values = {}
-            for line in _output(port, script).splitlines():
-                key, _, value = line.strip().partition(":")
-                if key in NTLM_KEYS and value.strip():
-                    values[key] = value.strip()
-            if not values:
-                continue
-            target = hp(host, port)
-            out.append(
-                finding(
-                    "NTLM",
-                    self.check_id,
-                    "NTLM discloses host and domain names",
-                    Status.INFO,
-                    [target],
-                    "The NTLM challenge gives domain, host name and Windows build to anyone "
-                    "who connects. Useful for password spraying and phishing.",
-                    observed=f"{target}: {service}: "
-                    + ", ".join(f"{k}={v}" for k, v in values.items()),
-                    fix="Turn NTLM authentication off on internet-facing services, or put them "
-                    "behind a VPN.",
-                    reproduce=[nmap_repro(host, [port], [script])],
-                    refs=[nsedoc(script)],
-                )
-            )
-        return out
+            found.append(ntlm_finding(host, port, script, service, _output(port, script)))
+        return [f for f in found if f]
 
 
 class BasicAuthOverHttp(ScriptCheck):
